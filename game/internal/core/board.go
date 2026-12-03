@@ -15,14 +15,32 @@ func NewBoard() *Board {
 	return &Board{tiles: make(map[Hex]TileType)}
 }
 
-// NewStarterBoard returns a small settlement: a city surrounded by one ring
-// of forest, grain and mountain tiles.
+// NewStarterBoard returns a small landscape of two rings around a village,
+// with tiles of the same type grouped in different shapes: a straight
+// mountain ridge, a triangle of villages, a diagonal run of fields, and
+// smaller forest and mountain groups.
 func NewStarterBoard() *Board {
 	b := NewBoard()
-	b.Place(Hex{0, 0}, City)
-	ring := []TileType{Grain, Forest, Mountain, Grain, Forest, Mountain}
-	for i, n := range (Hex{}).Neighbors() {
-		b.Place(n, ring[i])
+	const (
+		F = Forest
+		G = Grain
+		M = Mountain
+		C = City
+	)
+	rows := []struct {
+		r, q0 int
+		tiles []TileType
+	}{
+		{-2, 0, []TileType{M, M, M}},
+		{-1, -1, []TileType{F, F, G, F}},
+		{0, -2, []TileType{F, G, C, C, G}},
+		{1, -2, []TileType{M, G, C, F}},
+		{2, -2, []TileType{M, G, F}},
+	}
+	for _, row := range rows {
+		for i, t := range row.tiles {
+			b.Place(Hex{Q: row.q0 + i, R: row.r}, t)
+		}
 	}
 	return b
 }
@@ -34,6 +52,21 @@ func (b *Board) Place(h Hex, t TileType) { b.tiles[h] = t }
 func (b *Board) At(h Hex) (TileType, bool) {
 	t, ok := b.tiles[h]
 	return t, ok
+}
+
+// SameNeighbors reports, for each direction (East, NorthEast, ...), whether
+// the neighbor there has the same tile type as the tile at h.
+func (b *Board) SameNeighbors(h Hex) [6]bool {
+	var out [6]bool
+	t, ok := b.tiles[h]
+	if !ok {
+		return out
+	}
+	for i, n := range h.Neighbors() {
+		nt, ok := b.tiles[n]
+		out[i] = ok && nt == t
+	}
+	return out
 }
 
 // Len returns the number of placed tiles.

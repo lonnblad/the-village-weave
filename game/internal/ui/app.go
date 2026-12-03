@@ -10,8 +10,8 @@ import (
 
 // Logical screen size; Ebitengine scales it to the window.
 const (
-	ScreenWidth  = 960
-	ScreenHeight = 640
+	ScreenWidth  = 1280
+	ScreenHeight = 800
 )
 
 // scene is one screen of the app (menu, board, ...).

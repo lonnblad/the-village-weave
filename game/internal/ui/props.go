@@ -138,15 +138,15 @@ func cairn(p pen, rng *rand.Rand) {
 	}
 }
 
-// fenceSection: one leaning pole and paired upright stakes of a gärdesgård,
-// the traditional roundpole fence of Småland.
+// fenceSection: one span of a gärdesgård, the traditional roundpole fence
+// of Småland: poles laid at a slant, held between pairs of upright stakes.
 func fenceSection(p pen, withStakes bool) {
-	p.line(-0.04, -0.005, 0.05, -0.1, 0.012, fenceWood)
-	p.line(-0.01, 0, 0.07, -0.085, 0.01, fenceWoodDk)
+	p.line(-0.035, -0.01, 0.035, -0.085, 0.011, fenceWood)
+	p.line(-0.035, -0.035, 0.035, -0.11, 0.009, fenceWoodDk)
 	if withStakes {
-		p.line(-0.008, 0.005, -0.008, -0.13, 0.009, fenceWoodDk)
-		p.line(0.008, 0.005, 0.008, -0.13, 0.009, fenceWood)
-		p.line(-0.012, -0.095, 0.012, -0.1, 0.006, fenceWoodDk)
+		p.line(-0.006, 0.006, -0.006, -0.125, 0.008, fenceWoodDk)
+		p.line(0.008, 0.004, 0.008, -0.13, 0.008, fenceWood)
+		p.line(-0.01, -0.06, 0.012, -0.066, 0.005, fenceWoodDk) // withy band
 	}
 }
 
