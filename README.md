@@ -23,10 +23,11 @@ product (enforced by Go and by the Bazel visibility Gazelle generates), so a
 ## Common commands
 
 ```bash
-bazelisk run //game/cmd/game     # run the game
-bazelisk test //...              # run all tests
-bazelisk run //:gazelle          # regenerate BUILD files after adding packages/imports
-bazelisk mod tidy                # sync MODULE.bazel after changing go.mod
+bazelisk run //game/cmd/game                  # run the game
+bazelisk test //...                           # run all tests
+bazelisk build --config=wasm //game/cmd/game  # WebAssembly build
+bazelisk run //:gazelle                       # regenerate BUILD files after adding packages/imports
+bazelisk mod tidy                             # sync MODULE.bazel after changing go.mod
 ```
 
 After adding a Go dependency: `go get <module>`, `go mod tidy`, then `bazelisk mod tidy` and `bazelisk run //:gazelle`.
