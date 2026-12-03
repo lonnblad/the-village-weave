@@ -30,7 +30,15 @@ type:
   gärdesgård.
 - **Mountain**: a ridge runs towards each neighboring mountain, with a
   shoulder hill halfway, a low saddle at the edge and bare bedrock beneath,
-  so a line of mountain tiles becomes one ridge.
+  so a line of mountain tiles becomes one ridge. Everything grows with the
+  number of mountain neighbors. With three or more, a tile becomes part of
+  a massif: bare rock and scree instead of heath (heath only on edges facing
+  other land), and one wide, tall peak whose flanks run into its
+  neighbors' peaks, so a cluster reads as one big mountain.
+
+Boards are drawn in two passes, all tiles' ground and sides first and then
+all props back to front, so a tile's ground never hides the trees, roofs or
+mountain flanks of the tile behind it.
 - **Forest**: trees run right up to edges shared with another forest.
   Elsewhere the wood thins into a grassy fringe where birches take over.
 - **Grain**: field strips are laid out in board-wide coordinates, so they

@@ -189,13 +189,16 @@ func (v *boardView) Draw(screen *ebiten.Image) {
 	if v.preview != nil {
 		board = v.preview
 	}
-	for _, pt := range board.Tiles() {
-		cx, cy := l.center(pt.Hex)
-		alpha := 1.0
-		if v.preview != nil && pt.Hex == v.previewAt {
-			alpha = 0.85
+	tiles := board.Tiles()
+	for _, layer := range []tileLayer{layerBase, layerProps} {
+		for _, pt := range tiles {
+			cx, cy := l.center(pt.Hex)
+			alpha := 1.0
+			if v.preview != nil && pt.Hex == v.previewAt {
+				alpha = 0.85
+			}
+			v.tiles.draw(screen, layer, pt.Type, pt.Hex, board.SameNeighbors(pt.Hex), cx, cy, v.zoom, alpha)
 		}
-		v.tiles.draw(screen, pt.Type, pt.Hex, board.SameNeighbors(pt.Hex), cx, cy, v.zoom, alpha)
 	}
 
 	label := ""

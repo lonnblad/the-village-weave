@@ -77,7 +77,7 @@ func (m *menu) Draw(screen *ebiten.Image) {
 		{core.City, ScreenWidth/2 + 400, 400}, {core.Grain, ScreenWidth/2 + 270, 610},
 	}
 	for i, d := range deco {
-		m.tiles.draw(screen, d.t, core.Hex{Q: i, R: 7}, [6]bool{}, d.x, d.y, 1, 1)
+		m.tiles.drawWhole(screen, d.t, core.Hex{Q: i, R: 7}, d.x, d.y)
 	}
 
 	// Title on a parchment banner.

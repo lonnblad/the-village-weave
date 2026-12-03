@@ -115,7 +115,7 @@ func (hv *handView) Draw(screen *ebiten.Image) {
 		vector.StrokeRect(screen, x, y, w, h, width, edge, true)
 
 		cx := float64(r.Min.X + r.Dx()/2)
-		hv.art.draw(screen, t, core.Hex{Q: i, R: 50}, [6]bool{}, cx, float64(r.Min.Y)+76, 1, 1)
+		hv.art.drawWhole(screen, t, core.Hex{Q: i, R: 50}, cx, float64(r.Min.Y)+76)
 		drawCentered(screen, t.String(), hv.fonts.small, cx, float64(r.Max.Y)-18, colorText)
 		drawCentered(screen, fmt.Sprint(i+1), hv.fonts.small, float64(r.Min.X)+14, float64(r.Min.Y)+14, colorTextMuted)
 	}
