@@ -2,6 +2,7 @@ package core
 
 import (
 	"cmp"
+	"maps"
 	"slices"
 )
 
@@ -85,8 +86,17 @@ func (b *Board) Tiles() []PlacedTile {
 	for h, t := range b.tiles {
 		out = append(out, PlacedTile{h, t})
 	}
-	slices.SortFunc(out, func(a, b PlacedTile) int {
-		return cmp.Or(cmp.Compare(a.Hex.R, b.Hex.R), cmp.Compare(a.Hex.Q, b.Hex.Q))
-	})
+	slices.SortFunc(out, func(a, b PlacedTile) int { return compareHex(a.Hex, b.Hex) })
 	return out
+}
+
+// compareHex orders hexes top to bottom, then left to right.
+func compareHex(a, b Hex) int {
+	return cmp.Or(cmp.Compare(a.R, b.R), cmp.Compare(a.Q, b.Q))
+}
+
+// Clone returns an independent copy of the board, for trying out a move
+// (such as previewing a placement) without changing the real one.
+func (b *Board) Clone() *Board {
+	return &Board{tiles: maps.Clone(b.tiles)}
 }
