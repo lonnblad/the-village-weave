@@ -69,12 +69,19 @@ func seedFor(h core.Hex) uint64 {
 	return uint64(int64(h.Q))*0x9E3779B97F4A7C15 ^ uint64(int64(h.R))*0xC2B2AE3D27D4EB4F
 }
 
-// draw draws the tile of type t at h with its top-face center at (cx, cy).
-// same marks the directions whose neighbors have the same type.
-func (tr *tileRenderer) draw(dst *ebiten.Image, t core.TileType, h core.Hex, same [6]bool, cx, cy float64) {
+// draw draws the tile of type t at h with its top-face center at (cx, cy),
+// scaled by scale and faded to alpha. same marks the directions whose
+// neighbors have the same type.
+func (tr *tileRenderer) draw(dst *ebiten.Image, t core.TileType, h core.Hex, same [6]bool, cx, cy, scale, alpha float64) {
 	art := tr.get(t, h, same)
 	op := &ebiten.DrawImageOptions{}
-	op.GeoM.Translate(cx-art.cx, cy-art.cy)
+	op.GeoM.Translate(-art.cx, -art.cy)
+	op.GeoM.Scale(scale, scale)
+	op.GeoM.Translate(cx, cy)
+	if scale != 1 {
+		op.Filter = ebiten.FilterLinear
+	}
+	op.ColorScale.ScaleAlpha(float32(alpha))
 	dst.DrawImage(art.img, op)
 }
 

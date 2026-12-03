@@ -17,6 +17,14 @@ directories. Code under `<product>/internal/` can only be used by that
 product (enforced by Go and by the Bazel visibility Gazelle generates), so a
 `shared/` directory is for code more than one product needs.
 
+## Playing
+
+- **Choose a card**: click it, or press its number (1–4). Choosing it again puts it back.
+- **Place a tile**: click a free spot next to the land. Hovering shows a preview, including how neighboring tiles of the same type join up.
+- **Move around**: drag with the right or middle mouse button, or use WASD / arrow keys.
+- **Zoom**: scroll wheel.
+- **Esc**: put the card back, or return to the menu.
+
 ## Prerequisites
 
 - [Bazelisk](https://github.com/bazelbuild/bazelisk) (`go install github.com/bazelbuild/bazelisk@latest`); it picks the Bazel version from `.bazelversion`
