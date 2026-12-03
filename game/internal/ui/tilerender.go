@@ -19,13 +19,18 @@ import (
 const (
 	tileSquash    = 0.75 // vertical squash of the top face (three-quarter view)
 	tileDepth     = 0.17 // side height, in hex radii
-	tileHeadroom  = 0.95 // room above the top face for trees and roofs, in hex radii
+	tileHeadroom  = 1.65 // room above the top face for trees, roofs and peaks, in hex radii
 	tileImagePadd = 10
 )
 
-// tileArt is a rendered tile and where its top-face center lies in the image.
+// tileArt is a rendered tile and where its top-face center lies in its
+// images. The tile is split in two layers so a board can be drawn in two
+// passes: every tile's base (shadow, sides, ground) first, then every
+// tile's props back to front. That way a tile's ground never covers the
+// trees, roofs or mountain flanks of the tile behind it.
 type tileArt struct {
-	img    *ebiten.Image
+	base   *ebiten.Image
+	props  *ebiten.Image
 	cx, cy float64
 }
 
@@ -69,10 +74,19 @@ func seedFor(h core.Hex) uint64 {
 	return uint64(int64(h.Q))*0x9E3779B97F4A7C15 ^ uint64(int64(h.R))*0xC2B2AE3D27D4EB4F
 }
 
-// draw draws the tile of type t at h with its top-face center at (cx, cy),
-// scaled by scale and faded to alpha. same marks the directions whose
-// neighbors have the same type.
-func (tr *tileRenderer) draw(dst *ebiten.Image, t core.TileType, h core.Hex, same [6]bool, cx, cy, scale, alpha float64) {
+// tileLayer selects which part of a tile to draw.
+type tileLayer int
+
+const (
+	layerBase  tileLayer = iota // shadow, sides and ground
+	layerProps                  // standing objects
+)
+
+// draw draws one layer of the tile of type t at h, with its top-face center
+// at (cx, cy), scaled by scale and faded to alpha. same marks the
+// directions whose neighbors have the same type. To draw several tiles,
+// draw all their base layers first, then all their prop layers.
+func (tr *tileRenderer) draw(dst *ebiten.Image, layer tileLayer, t core.TileType, h core.Hex, same [6]bool, cx, cy, scale, alpha float64) {
 	art := tr.get(t, h, same)
 	op := &ebiten.DrawImageOptions{}
 	op.GeoM.Translate(-art.cx, -art.cy)
@@ -82,7 +96,17 @@ func (tr *tileRenderer) draw(dst *ebiten.Image, t core.TileType, h core.Hex, sam
 		op.Filter = ebiten.FilterLinear
 	}
 	op.ColorScale.ScaleAlpha(float32(alpha))
-	dst.DrawImage(art.img, op)
+	img := art.base
+	if layer == layerProps {
+		img = art.props
+	}
+	dst.DrawImage(img, op)
+}
+
+// drawWhole draws a single, standalone tile (both layers).
+func (tr *tileRenderer) drawWhole(dst *ebiten.Image, t core.TileType, h core.Hex, cx, cy float64) {
+	tr.draw(dst, layerBase, t, h, [6]bool{}, cx, cy, 1, 1)
+	tr.draw(dst, layerProps, t, h, [6]bool{}, cx, cy, 1, 1)
 }
 
 func (tr *tileRenderer) get(t core.TileType, h core.Hex, same [6]bool) *tileArt {
@@ -170,15 +194,16 @@ func (tr *tileRenderer) render(t core.TileType, seed uint64, ctx tileCtx) *tileA
 		}
 	}
 
-	// Standing objects, back to front.
+	// Standing objects, back to front, on their own layer.
+	propsImg := ebiten.NewImage(w, h)
 	if style.objects != nil {
-		props := style.objects(pen{dst: img, ox: cx, oy: cy, u: r, sy: sy}, rand.New(rand.NewPCG(seed, 2)), ctx)
+		props := style.objects(pen{dst: propsImg, ox: cx, oy: cy, u: r, sy: sy}, rand.New(rand.NewPCG(seed, 2)), ctx)
 		slices.SortStableFunc(props, func(a, b prop) int { return cmp.Compare(a.y, b.y) })
 		for _, pr := range props {
 			pr.draw()
 		}
 	}
-	return &tileArt{img: img, cx: cx, cy: cy}
+	return &tileArt{base: img, props: propsImg, cx: cx, cy: cy}
 }
 
 // prop is a standing object, drawn in order of its ground y (back to front).

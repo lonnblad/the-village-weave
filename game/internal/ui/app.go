@@ -32,6 +32,7 @@ const (
 type App struct {
 	fonts   *fonts
 	current scene
+	shots   screenshotter
 }
 
 // NewApp returns the app, starting on the main menu.
@@ -46,6 +47,9 @@ func NewApp() (*App, error) {
 }
 
 func (a *App) Update() error {
+	if a.shots.update() {
+		return nil // the click was for the camera button, not the scene
+	}
 	next, err := a.current.Update()
 	if err != nil {
 		return err
@@ -62,6 +66,8 @@ func (a *App) Update() error {
 func (a *App) Draw(screen *ebiten.Image) {
 	screen.Fill(colorBackground)
 	a.current.Draw(screen)
+	a.shots.capture(screen)
+	a.shots.drawOverlay(screen, a.fonts)
 }
 
 func (a *App) Layout(int, int) (int, int) { return ScreenWidth, ScreenHeight }

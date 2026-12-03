@@ -12,6 +12,7 @@ go_library(
         "menu.go",
         "palette.go",
         "props.go",
+        "screenshot.go",
         "tile_forest.go",
         "tile_grain.go",
         "tile_highland.go",
@@ -35,6 +36,8 @@ go_test(
     name = "ui_test",
     srcs = [
         "hexlayout_test.go",
+        "screenshot_test.go",
+        "tile_highland_test.go",
         "tilerender_test.go",
     ],
     embed = [":ui"],

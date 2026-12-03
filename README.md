@@ -24,6 +24,7 @@ product (enforced by Go and by the Bazel visibility Gazelle generates), so a
 - **Move around**: drag with the right or middle mouse button, or use WASD / arrow keys.
 - **Zoom**: scroll wheel.
 - **Esc**: put the card back, or return to the menu.
+- **Screenshot**: press F12 or click the camera button (top right). Images are saved to `screenshots/` in the repo (git-ignored) when run with `bazel run`.
 
 ## Prerequisites
 
