@@ -32,7 +32,10 @@ go_library(
 
 go_test(
     name = "ui_test",
-    srcs = ["hexlayout_test.go"],
+    srcs = [
+        "hexlayout_test.go",
+        "tilerender_test.go",
+    ],
     embed = [":ui"],
     deps = ["//game/internal/core"],
 )

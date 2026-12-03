@@ -27,7 +27,7 @@ type menu struct {
 }
 
 func newMenu(f *fonts) *menu {
-	m := &menu{fonts: f, lake: newLake(), tiles: newTileRenderer(78)}
+	m := &menu{fonts: f, lake: newLake(), tiles: newTileRenderer(90)}
 	m.items = []menuItem{
 		{label: "Play", action: func() (sceneID, error) { return sceneBoard, nil }},
 		{label: "Exit", action: func() (sceneID, error) { return stay, ebiten.Termination }},
@@ -73,11 +73,11 @@ func (m *menu) Draw(screen *ebiten.Image) {
 		t    core.TileType
 		x, y float64
 	}{
-		{core.Forest, 125, 340}, {core.Mountain, 240, 530},
-		{core.City, 835, 340}, {core.Grain, 720, 530},
+		{core.Forest, ScreenWidth/2 - 400, 400}, {core.Mountain, ScreenWidth/2 - 270, 610},
+		{core.City, ScreenWidth/2 + 400, 400}, {core.Grain, ScreenWidth/2 + 270, 610},
 	}
 	for i, d := range deco {
-		m.tiles.draw(screen, d.t, core.Hex{Q: i, R: 7}, d.x, d.y)
+		m.tiles.draw(screen, d.t, core.Hex{Q: i, R: 7}, [6]bool{}, d.x, d.y)
 	}
 
 	// Title on a parchment banner.

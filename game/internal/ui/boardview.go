@@ -10,7 +10,7 @@ import (
 	"github.com/lonnblad/the-village-weave/game/internal/core"
 )
 
-const hexSize = 120 // circumradius of a tile's top face, in pixels
+const hexSize = 100 // circumradius of a tile's top face, in pixels
 
 // boardView shows the game board on a lake. Esc returns to the menu.
 type boardView struct {
@@ -27,7 +27,7 @@ func newBoardView(f *fonts, g *core.Game) *boardView {
 	return &boardView{
 		fonts:  f,
 		game:   g,
-		layout: hexLayout{size: hexSize, sy: tileSquash, originX: ScreenWidth / 2, originY: ScreenHeight/2 + 30},
+		layout: hexLayout{size: hexSize, sy: tileSquash, originX: ScreenWidth / 2, originY: ScreenHeight/2 + 40},
 		tiles:  newTileRenderer(hexSize),
 		lake:   newLake(),
 	}
@@ -46,9 +46,10 @@ func (v *boardView) Update() (sceneID, error) {
 func (v *boardView) Draw(screen *ebiten.Image) {
 	screen.DrawImage(v.lake, nil)
 
-	for _, pt := range v.game.Board().Tiles() {
+	board := v.game.Board()
+	for _, pt := range board.Tiles() {
 		cx, cy := v.layout.center(pt.Hex)
-		v.tiles.draw(screen, pt.Type, pt.Hex, cx, cy)
+		v.tiles.draw(screen, pt.Type, pt.Hex, board.SameNeighbors(pt.Hex), cx, cy)
 	}
 
 	if v.hasHover {
@@ -75,11 +76,11 @@ func newLake() *ebiten.Image {
 	img.Fill(lakeBase)
 	p := pen{dst: img, u: 1, sy: 1}
 	rng := rand.New(rand.NewPCG(7, 7))
-	for range 8 {
+	for range 12 {
 		x, y := rng.Float64()*ScreenWidth, rng.Float64()*ScreenHeight
 		p.ellipse(x, y, 60+rng.Float64()*120, 20+rng.Float64()*40, lakeDeep)
 	}
-	for range 70 {
+	for range 110 {
 		x, y := rng.Float64()*ScreenWidth, rng.Float64()*ScreenHeight
 		l := 10 + rng.Float64()*22
 		p.polyline(2, lakeWave, x, y, x+l/2, y-3, x+l, y)

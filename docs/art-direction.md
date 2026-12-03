@@ -16,6 +16,27 @@ warm and earthy.
 - **Variation**: props are placed from a seed per board position, so the
   same tile type looks a little different in different places.
 
+## Connecting tiles
+
+Tiles of the same type that sit next to each other should read as one
+piece of land. Each tile's art knows which of its six neighbors share its
+type:
+
+- **All types**: no rim along a shared edge, and the top faces overlap by a
+  hair so no water shows through the seam.
+- **Village**: roads run from the yard to each neighboring village and meet
+  at the shared edge. Buildings sit in the six corner pockets, which roads
+  never cross. Front edges that don't lead to another village get a
+  gärdesgård.
+- **Mountain**: a ridge runs towards each neighboring mountain, with a
+  shoulder hill halfway, a low saddle at the edge and bare bedrock beneath,
+  so a line of mountain tiles becomes one ridge.
+- **Forest**: trees run right up to edges shared with another forest.
+  Elsewhere the wood thins into a grassy fringe where birches take over.
+- **Grain**: field strips are laid out in board-wide coordinates, so they
+  continue straight across neighboring grain tiles. Other edges get a grass
+  margin and a dry-stone wall; a lone field keeps its clearance cairn.
+
 ## Småland references
 
 - **Houses**: low timber (log) cottages with protruding log ends at the

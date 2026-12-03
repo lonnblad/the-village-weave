@@ -4,29 +4,51 @@ import "math/rand/v2"
 
 // Forest: Småland mixed woodland. Mostly spruce, with pines and birches,
 // mossy granite boulders and lingonberry patches.
+//
+// Towards a neighboring forest the trees run right up to the edge so the
+// canopy continues unbroken. Elsewhere the wood thins into a grassy fringe
+// where birches take over, as at a real forest edge.
 
-func forestGround(p pen, rng *rand.Rand) {
+func forestGround(p pen, rng *rand.Rand, c tileCtx) {
 	meadowGround(p, rng, moss, mossLight, mossDark, 30)
 	for _, pt := range scatter(rng, 10, 0.9) {
 		p.ellipse(pt[0], pt[1], 0.05, 0.03, mossDark) // needle litter
 	}
+	for d := range 6 {
+		if !c.same[d] {
+			edgeBand(p, d, 0.9, meadowLight)
+		}
+	}
 }
 
-func forestObjects(p pen, rng *rand.Rand) []prop {
+func forestObjects(p pen, rng *rand.Rand, c tileCtx) []prop {
 	var props []prop
 	add := func(x, y float64, f func(pen)) {
 		q := p.at(x, y)
 		props = append(props, prop{y, func() { f(q) }})
 	}
-	for _, pt := range jitterGrid(rng, 0.27, 0.06, 0.8) {
-		if rng.Float64() < 0.1 {
+	for _, pt := range jitterGrid(rng, 0.27, 0.06, 1.0) {
+		n, d := hexNorm(pt[0], pt[1])
+		limit := 0.82
+		if c.same[d] {
+			limit = 0.97
+		}
+		if n > limit {
+			continue
+		}
+		fringe := !c.same[d] && n > 0.58
+		if !fringe && rng.Float64() < 0.1 {
 			continue // small clearings
+		}
+		spruceP, pineP := 0.58, 0.8
+		if fringe {
+			spruceP, pineP = 0.25, 0.45
 		}
 		h := 0.42 + rng.Float64()*0.16
 		switch roll := rng.Float64(); {
-		case roll < 0.58:
+		case roll < spruceP:
 			add(pt[0], pt[1], func(q pen) { spruce(q, h) })
-		case roll < 0.8:
+		case roll < pineP:
 			r := rand.New(rand.NewPCG(rng.Uint64(), 0))
 			add(pt[0], pt[1], func(q pen) { pine(q, h+0.05, r) })
 		default:

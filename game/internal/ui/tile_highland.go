@@ -3,13 +3,19 @@ package ui
 import (
 	"math"
 	"math/rand/v2"
+
+	"github.com/lonnblad/the-village-weave/game/internal/core"
 )
 
 // Mountain: Småland's rocky highland. Rounded granite hills with lichen
 // and moss, heather on the heath, and spruces clinging to the slopes. No
 // alpine peaks, but the rock the region is known for.
+//
+// Neighboring mountain tiles join into a ridge: a chain of hills runs from
+// the center towards each such neighbor, with a low saddle at the edge and
+// bare bedrock underneath, so a line of mountain tiles reads as one ridge.
 
-func highlandGround(p pen, rng *rand.Rand) {
+func highlandGround(p pen, rng *rand.Rand, c tileCtx) {
 	meadowGround(p, rng, heath, mossLight, heathDark, 18)
 	for _, pt := range scatter(rng, 14, 0.95) {
 		p.ellipse(pt[0], pt[1], 0.03+rng.Float64()*0.03, 0.02+rng.Float64()*0.02, heather)
@@ -17,6 +23,18 @@ func highlandGround(p pen, rng *rand.Rand) {
 	for _, pt := range scatter(rng, 8, 0.9) {
 		p.ellipse(pt[0], pt[1], 0.07, 0.045, rockMid) // flat bedrock
 		p.ellipse(pt[0]-0.015, pt[1]-0.01, 0.045, 0.025, rockLit)
+	}
+	// Bedrock along the ridge line towards each mountain neighbor.
+	for d := range 6 {
+		if !c.same[d] {
+			continue
+		}
+		ex, ey := edgeDir(d)
+		for t := 0.0; t <= 1.0; t += 0.07 {
+			x, y := ex*t, ey*t
+			p.ellipse(x, y, 0.15, 0.1, rockMid)
+			p.ellipse(x-0.03, y-0.02, 0.1, 0.06, rockLit)
+		}
 	}
 }
 
@@ -67,30 +85,70 @@ func hill(p pen, w, h float64, rng *rand.Rand) {
 	p.ellipse(w*0.32, -h*0.04, w*0.1, h*0.05, moss)
 }
 
-func highlandObjects(p pen, rng *rand.Rand) []prop {
+func highlandObjects(p pen, rng *rand.Rand, c tileCtx) []prop {
 	var props []prop
 	add := func(x, y float64, f func(pen)) {
 		q := p.at(x, y)
 		props = append(props, prop{y, func() { f(q) }})
 	}
-	hills := []struct{ x, y, w, h float64 }{
-		{-0.32, -0.15, 0.7, 0.5},
-		{0.34, -0.05, 0.62, 0.42},
-		{0.0, 0.3, 0.9, 0.62},
-	}
-	for _, hl := range hills {
+	addHill := func(x, y, w, h float64) {
 		r := rand.New(rand.NewPCG(rng.Uint64(), 0))
-		add(hl.x, hl.y, func(q pen) { hill(q, hl.w, hl.h, r) })
+		add(x, y, func(q pen) { hill(q, w, h, r) })
 	}
-	spruces := [][2]float64{{-0.62, 0.05}, {-0.55, 0.42}, {0.62, 0.3}, {0.5, -0.45}, {-0.05, -0.55}, {0.55, 0.55}}
-	for _, pt := range spruces {
+
+	if c.connections() == 0 {
+		addHill(-0.32, -0.15, 0.7, 0.5)
+		addHill(0.34, -0.05, 0.62, 0.42)
+		addHill(0.0, 0.3, 0.9, 0.62)
+	} else {
+		// A ridge: low saddles near the shared edges, shoulders halfway, and
+		// a summit in the middle. Sizes vary and the hills step slightly off
+		// the ridge line so it doesn't read as a row of teeth. Saddles and
+		// shoulders go first so the summit is drawn on top when they share a
+		// ground line.
+		for d := range 6 {
+			if !c.same[d] {
+				continue
+			}
+			ex, ey := edgeDir(d)
+			px, py := -ey, ex // across the ridge
+			o := (rng.Float64()*2 - 1) * 0.06
+			addHill(ex*0.8+px*o, ey*0.8+py*o, 0.36+rng.Float64()*0.08, 0.2+rng.Float64()*0.08)
+			o = (rng.Float64()*2 - 1) * 0.07
+			addHill(ex*0.47+px*o, ey*0.47+py*o, 0.46+rng.Float64()*0.12, 0.32+rng.Float64()*0.14)
+		}
+		addHill(0, 0.02, 0.74, 0.58+rng.Float64()*0.12)
+		// A small knoll in front of the summit for depth.
+		if !c.same[core.SouthEast] && !c.same[core.SouthWest] {
+			addHill(0.14, 0.3, 0.34, 0.2)
+		}
+	}
+
+	// Spruces and boulders on the open sides.
+	for d := range 6 {
+		if c.same[d] {
+			continue
+		}
+		ex, ey := edgeDir(d)
+		if c.connections() == 0 && (d == 0 || d == 3) {
+			continue // the classic layout already fills these sides
+		}
 		h := 0.3 + rng.Float64()*0.12
-		add(pt[0], pt[1], func(q pen) { spruce(q, h) })
+		f := 0.62 + rng.Float64()*0.12
+		add(ex*f, ey*f, func(q pen) { spruce(q, h) })
 	}
-	for _, pt := range [][2]float64{{-0.35, 0.6}, {0.3, 0.68}, {-0.7, -0.25}} {
+	for i := range 6 {
+		if rng.Float64() < 0.5 {
+			continue
+		}
+		x, y := cornerDir(i)
+		_, d := hexNorm(x, y)
+		if c.same[d] {
+			continue
+		}
 		r := rand.New(rand.NewPCG(rng.Uint64(), 0))
 		size := 0.05 + rng.Float64()*0.03
-		add(pt[0], pt[1], func(q pen) { boulder(q, size, false, r) })
+		add(x*0.68, y*0.68, func(q pen) { boulder(q, size, false, r) })
 	}
 	return props
 }

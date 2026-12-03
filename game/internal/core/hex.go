@@ -6,8 +6,18 @@ type Hex struct {
 	Q, R int
 }
 
-// axialDirections lists the six neighbor offsets, starting east and going
-// counter-clockwise.
+// The six neighbor directions, starting east and going counter-clockwise.
+// Neighbors and Board.SameNeighbors use this order.
+const (
+	East = iota
+	NorthEast
+	NorthWest
+	West
+	SouthWest
+	SouthEast
+)
+
+// axialDirections lists the neighbor offsets in direction order.
 var axialDirections = [6]Hex{
 	{1, 0}, {1, -1}, {0, -1}, {-1, 0}, {-1, 1}, {0, 1},
 }

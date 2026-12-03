@@ -3,6 +3,7 @@ package ui
 import (
 	"cmp"
 	"image/color"
+	"math"
 	"math/rand/v2"
 	"slices"
 
@@ -31,6 +32,27 @@ type tileArt struct {
 type tileKey struct {
 	t    core.TileType
 	seed uint64
+	same [6]bool
+}
+
+// tileCtx tells the art about a tile's surroundings.
+type tileCtx struct {
+	// same[d] is true when the neighbor in direction d (core.East, ...) has
+	// the same type, so the art should flow across that edge.
+	same [6]bool
+	// wx, wy is the tile's center in board-wide tile units, for patterns
+	// that must line up across tiles (such as field strips).
+	wx, wy float64
+}
+
+func (c tileCtx) connections() int {
+	n := 0
+	for _, s := range c.same {
+		if s {
+			n++
+		}
+	}
+	return n
 }
 
 type tileRenderer struct {
@@ -48,19 +70,25 @@ func seedFor(h core.Hex) uint64 {
 }
 
 // draw draws the tile of type t at h with its top-face center at (cx, cy).
-func (tr *tileRenderer) draw(dst *ebiten.Image, t core.TileType, h core.Hex, cx, cy float64) {
-	art := tr.get(t, seedFor(h))
+// same marks the directions whose neighbors have the same type.
+func (tr *tileRenderer) draw(dst *ebiten.Image, t core.TileType, h core.Hex, same [6]bool, cx, cy float64) {
+	art := tr.get(t, h, same)
 	op := &ebiten.DrawImageOptions{}
 	op.GeoM.Translate(cx-art.cx, cy-art.cy)
 	dst.DrawImage(art.img, op)
 }
 
-func (tr *tileRenderer) get(t core.TileType, seed uint64) *tileArt {
-	k := tileKey{t, seed}
+func (tr *tileRenderer) get(t core.TileType, h core.Hex, same [6]bool) *tileArt {
+	k := tileKey{t, seedFor(h), same}
 	if a, ok := tr.cache[k]; ok {
 		return a
 	}
-	a := tr.render(t, seed)
+	ctx := tileCtx{
+		same: same,
+		wx:   sqrt3 * (float64(h.Q) + float64(h.R)/2),
+		wy:   1.5 * float64(h.R),
+	}
+	a := tr.render(t, k.seed, ctx)
 	tr.cache[k] = a
 	return a
 }
@@ -68,8 +96,8 @@ func (tr *tileRenderer) get(t core.TileType, seed uint64) *tileArt {
 // tileStyle describes how to paint one tile type.
 type tileStyle struct {
 	sides   [3]color.Color // left-facing, front-facing, right-facing side colors
-	ground  func(p pen, rng *rand.Rand)
-	objects func(p pen, rng *rand.Rand) []prop
+	ground  func(p pen, rng *rand.Rand, c tileCtx)
+	objects func(p pen, rng *rand.Rand, c tileCtx) []prop
 }
 
 func styleFor(t core.TileType) tileStyle {
@@ -84,10 +112,10 @@ func styleFor(t core.TileType) tileStyle {
 	case core.City:
 		return tileStyle{soil, villageGround, villageObjects}
 	}
-	return tileStyle{soil, func(p pen, _ *rand.Rand) { p.rect(-1.2, -1.2, 2.4, 2.4, meadow) }, nil}
+	return tileStyle{soil, func(p pen, _ *rand.Rand, _ tileCtx) { p.rect(-1.2, -1.2, 2.4, 2.4, meadow) }, nil}
 }
 
-func (tr *tileRenderer) render(t core.TileType, seed uint64) *tileArt {
+func (tr *tileRenderer) render(t core.TileType, seed uint64, ctx tileCtx) *tileArt {
 	r := tr.r
 	sy := tileSquash
 	depth := tileDepth * r
@@ -106,25 +134,38 @@ func (tr *tileRenderer) render(t core.TileType, seed uint64) *tileArt {
 	// Ground, clipped to the top face: paint it on its own image, then keep
 	// only what falls inside the hex.
 	ground := ebiten.NewImage(w, h)
-	style.ground(pen{dst: ground, ox: cx, oy: cy, u: r, sy: sy}, rand.New(rand.NewPCG(seed, 1)))
+	style.ground(pen{dst: ground, ox: cx, oy: cy, u: r, sy: sy}, rand.New(rand.NewPCG(seed, 1)), ctx)
 	top := ebiten.NewImage(w, h)
-	fillPath(top, hexTopPath(cx, cy, r, sy), color.White)
+	// The mask is a hair larger than the hex so neighboring tiles overlap
+	// and no water shows through the seam.
+	fillPath(top, hexTopPath(cx, cy, r+0.8, sy), color.White)
 	top.DrawImage(ground, &ebiten.DrawImageOptions{Blend: ebiten.BlendSourceIn})
 	img.DrawImage(top, nil)
 	ground.Deallocate()
 	top.Deallocate()
 
-	// Rim: a dark outline, with a light edge along the sunny upper-left sides.
-	strokePath(img, hexTopPath(cx, cy, r, sy), 2, rimDark)
-	for _, i := range []int{3, 4, 5} {
-		ax, ay := corner(cx, cy, r-1.5, sy, i)
-		bx, by := corner(cx, cy, r-1.5, sy, (i+1)%6)
-		pen{dst: img, u: 1, sy: 1}.line(ax, ay, bx, by, 1.5, rimLight)
+	// Rim: a dark outline, with a light edge along the sunny upper-left
+	// sides. Edges shared with a same-type neighbor get no rim, so the two
+	// tiles read as one piece of land.
+	rim := pen{dst: img, u: 1, sy: 1}
+	for d := range 6 {
+		if ctx.same[d] {
+			continue
+		}
+		a, b := edgeCorners(d)
+		ax, ay := corner(cx, cy, r, sy, a)
+		bx, by := corner(cx, cy, r, sy, b)
+		rim.line(ax, ay, bx, by, 2, rimDark)
+		if d == core.West || d == core.NorthWest || d == core.NorthEast {
+			ax, ay = corner(cx, cy, r-1.5, sy, a)
+			bx, by = corner(cx, cy, r-1.5, sy, b)
+			rim.line(ax, ay, bx, by, 1.5, rimLight)
+		}
 	}
 
 	// Standing objects, back to front.
 	if style.objects != nil {
-		props := style.objects(pen{dst: img, ox: cx, oy: cy, u: r, sy: sy}, rand.New(rand.NewPCG(seed, 2)))
+		props := style.objects(pen{dst: img, ox: cx, oy: cy, u: r, sy: sy}, rand.New(rand.NewPCG(seed, 2)), ctx)
 		slices.SortStableFunc(props, func(a, b prop) int { return cmp.Compare(a.y, b.y) })
 		for _, pr := range props {
 			pr.draw()
@@ -219,4 +260,54 @@ func grassTuft(p pen, clr color.Color) {
 	p.line(0, 0, -0.03, -0.05, 0.008, clr)
 	p.line(0, 0, 0, -0.06, 0.008, clr)
 	p.line(0, 0, 0.03, -0.045, 0.008, clr)
+}
+
+// edgeCorners returns the corner indices (see corner) at the ends of the
+// edge facing direction d.
+func edgeCorners(d int) (a, b int) {
+	return (6 - d) % 6, (7 - d) % 6
+}
+
+// edgeDir returns the unit vector (tile units, y down) from the center
+// towards the middle of the edge facing direction d.
+func edgeDir(d int) (x, y float64) {
+	a := -math.Pi / 3 * float64(d)
+	return math.Cos(a), math.Sin(a)
+}
+
+// cornerDir returns the unit vector towards corner i.
+func cornerDir(i int) (x, y float64) {
+	return corner(0, 0, 1, 1, i)
+}
+
+// hexNorm returns how far (x, y) is from the center as a fraction of the
+// distance to the nearest edge in that direction (1 means on the edge), and
+// which edge (direction) that is.
+func hexNorm(x, y float64) (norm float64, dir int) {
+	for d := range 6 {
+		ex, ey := edgeDir(d)
+		if n := (x*ex + y*ey) / (sqrt3 / 2); n > norm || d == 0 {
+			norm, dir = n, d
+		}
+	}
+	return norm, dir
+}
+
+// edgeBand paints a strip along the inside of edge d, from the edge in to
+// the fraction inner of the way to the center.
+func edgeBand(p pen, d int, inner float64, clr color.Color) {
+	a, b := edgeCorners(d)
+	ax, ay := cornerDir(a)
+	bx, by := cornerDir(b)
+	const out = 1.08 // past the edge; the mask trims it
+	p.poly(clr, ax*out, ay*out, bx*out, by*out, bx*inner, by*inner, ax*inner, ay*inner)
+}
+
+// alongEdge returns the point a fraction t along edge d, pulled in to the
+// fraction inset of the way from the center.
+func alongEdge(d int, t, inset float64) (x, y float64) {
+	a, b := edgeCorners(d)
+	ax, ay := cornerDir(a)
+	bx, by := cornerDir(b)
+	return (ax + (bx-ax)*t) * inset, (ay + (by-ay)*t) * inset
 }
