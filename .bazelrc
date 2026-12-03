@@ -1,3 +1,10 @@
 common --enable_bzlmod
 build --incompatible_strict_action_env
 test --test_output=errors
+
+# Web build: bazelisk build --config=wasm //cmd/game
+build:wasm --platforms=@rules_go//go/toolchain:js_wasm
+
+# CI settings, enabled with --config=ci
+common:ci --color=yes
+build:ci --show_progress_rate_limit=10

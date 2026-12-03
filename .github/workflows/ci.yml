@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  bazel:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: bazel-contrib/setup-bazel@0.19.2
+        with:
+          bazelisk-cache: true
+          disk-cache: ${{ github.workflow }}
+          repository-cache: true
+
+      - name: Check BUILD files and MODULE.bazel are up to date
+        run: |
+          bazel run --config=ci //:gazelle
+          bazel mod tidy
+          git diff --exit-code || {
+            echo "::error::Generated files are stale. Run 'bazelisk run //:gazelle' and 'bazelisk mod tidy', then commit."
+            exit 1
+          }
+
+      - name: Test
+        run: bazel test --config=ci //...
+
+      - name: Build (Linux)
+        run: bazel build --config=ci //...
+
+      - name: Build (WebAssembly)
+        run: bazel build --config=ci --config=wasm //cmd/game
