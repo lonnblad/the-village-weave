@@ -28,13 +28,14 @@ type:
   at the shared edge. Buildings sit in the six corner pockets, which roads
   never cross. Front edges that don't lead to another village get a
   gärdesgård.
-- **Mountain**: a ridge runs towards each neighboring mountain, with a
-  shoulder hill halfway, a low saddle at the edge and bare bedrock beneath,
-  so a line of mountain tiles becomes one ridge. Everything grows with the
-  number of mountain neighbors. With three or more, a tile becomes part of
-  a massif: bare rock and scree instead of heath (heath only on edges facing
-  other land), and one wide, tall peak whose flanks run into its
-  neighbors' peaks, so a cluster reads as one big mountain.
+- **Mountain**: Swedish mountains are old and worn down, rounded rather
+  than jagged. A mountain tile is a gently rolling heightfield, drawn as
+  small shaded triangles: heath and spruces on the lower slopes, grey rock
+  on the tops. The ground stays raised across every edge shared with
+  another mountain and only slopes down towards edges facing other land, so
+  a line of mountains is one continuous ridge and a cluster one broad
+  massif. Each tile adds a low rounded summit, a little higher the more
+  mountain neighbors it has. A lone mountain is a single rounded hill.
 
 Boards are drawn in two passes, all tiles' ground and sides first and then
 all props back to front, so a tile's ground never hides the trees, roofs or
@@ -56,8 +57,9 @@ mountain flanks of the tile behind it.
 - **Landscape**: *gärdesgård* roundpole fences, dry-stone walls and
   clearance cairns from the stony soil, rye strips, sheaf stooks, spruce and
   pine forest with birches, mossy granite boulders, lingonberries.
-- **"Mountain"**: Småland has no alpine peaks, so this tile is rounded
-  granite hills with lichen, heather and a few spruces.
+- **"Mountain"**: Småland has no alpine peaks, and even Sweden's real
+  mountains are low and rounded, so this tile is a worn, rolling hill or
+  ridge of granite and heath with spruces on its slopes.
 
 ## Palette
 

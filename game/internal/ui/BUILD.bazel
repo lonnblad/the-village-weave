@@ -37,6 +37,7 @@ go_test(
     srcs = [
         "hexlayout_test.go",
         "screenshot_test.go",
+        "tile_highland_test.go",
         "tilerender_test.go",
     ],
     embed = [":ui"],
