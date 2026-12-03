@@ -8,14 +8,16 @@ import "math/rand/v2"
 // and birches around a trodden yard.
 //
 // Neighboring villages are joined by roads that meet at the shared edge,
-// so a group of village tiles reads as one settlement. Buildings sit in the
+// so a group of village tiles reads as one settlement. Roads into a town
+// carry on as its cobbled streets. Buildings sit in the
 // six corner pockets, which roads never cross, and fences close off the
 // front edges that don't lead to another village.
 
 func villageRoads(c tileCtx) []int {
 	var roads []int
 	for d := range 6 {
-		if c.same[d] {
+		// A town only takes roads in from some directions (see townGate).
+		if c.same[d] && (!c.townNear[d] || townGate((d+3)%6)) {
 			roads = append(roads, d)
 		}
 	}

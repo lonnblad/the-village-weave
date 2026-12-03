@@ -35,26 +35,45 @@ type tileArt struct {
 }
 
 type tileKey struct {
-	t    core.TileType
-	seed uint64
+	t     core.TileType
+	seed  uint64
+	links tileLinks
+}
+
+// tileLinks describes how a tile connects to its neighbors. Directions are
+// core.East, core.NorthEast, ...
+type tileLinks struct {
+	// same[d] is true when the neighbor in direction d has the same type,
+	// so the art should flow across that edge.
 	same [6]bool
+	// town is true for a city that has grown into a town, and townNear[d]
+	// when the neighbor in direction d is such a town.
+	town     bool
+	townNear [6]bool
+}
+
+// linksFor returns how the tile at h connects to its neighbors on b.
+func linksFor(b *core.Board, h core.Hex) tileLinks {
+	l := tileLinks{same: b.SameNeighbors(h), town: b.IsTown(h)}
+	for d, n := range h.Neighbors() {
+		l.townNear[d] = b.IsTown(n)
+	}
+	return l
 }
 
 // tileCtx tells the art about a tile's surroundings.
 type tileCtx struct {
-	// same[d] is true when the neighbor in direction d (core.East, ...) has
-	// the same type, so the art should flow across that edge.
-	same [6]bool
+	tileLinks
 	// wx, wy is the tile's center in board-wide tile units, for patterns
 	// that must line up across tiles (such as field strips).
 	wx, wy float64
 }
 
-func newTileCtx(h core.Hex, same [6]bool) tileCtx {
+func newTileCtx(h core.Hex, links tileLinks) tileCtx {
 	return tileCtx{
-		same: same,
-		wx:   sqrt3 * (float64(h.Q) + float64(h.R)/2),
-		wy:   1.5 * float64(h.R),
+		tileLinks: links,
+		wx:        sqrt3 * (float64(h.Q) + float64(h.R)/2),
+		wy:        1.5 * float64(h.R),
 	}
 }
 
@@ -91,11 +110,11 @@ const (
 )
 
 // draw draws one layer of the tile of type t at h, with its top-face center
-// at (cx, cy), scaled by scale and faded to alpha. same marks the
-// directions whose neighbors have the same type. To draw several tiles,
+// at (cx, cy), scaled by scale and faded to alpha. links tells how it
+// connects to its neighbors. To draw several tiles,
 // draw all their base layers first, then all their prop layers.
-func (tr *tileRenderer) draw(dst *ebiten.Image, layer tileLayer, t core.TileType, h core.Hex, same [6]bool, cx, cy, scale, alpha float64) {
-	art := tr.get(t, h, same)
+func (tr *tileRenderer) draw(dst *ebiten.Image, layer tileLayer, t core.TileType, h core.Hex, links tileLinks, cx, cy, scale, alpha float64) {
+	art := tr.get(t, h, links)
 	op := &ebiten.DrawImageOptions{}
 	op.GeoM.Translate(-art.cx, -art.cy)
 	op.GeoM.Scale(scale, scale)
@@ -113,16 +132,16 @@ func (tr *tileRenderer) draw(dst *ebiten.Image, layer tileLayer, t core.TileType
 
 // drawWhole draws a single, standalone tile (both layers).
 func (tr *tileRenderer) drawWhole(dst *ebiten.Image, t core.TileType, h core.Hex, cx, cy float64) {
-	tr.draw(dst, layerBase, t, h, [6]bool{}, cx, cy, 1, 1)
-	tr.draw(dst, layerProps, t, h, [6]bool{}, cx, cy, 1, 1)
+	tr.draw(dst, layerBase, t, h, tileLinks{}, cx, cy, 1, 1)
+	tr.draw(dst, layerProps, t, h, tileLinks{}, cx, cy, 1, 1)
 }
 
-func (tr *tileRenderer) get(t core.TileType, h core.Hex, same [6]bool) *tileArt {
-	k := tileKey{t, seedFor(h), same}
+func (tr *tileRenderer) get(t core.TileType, h core.Hex, links tileLinks) *tileArt {
+	k := tileKey{t, seedFor(h), links}
 	if a, ok := tr.cache[k]; ok {
 		return a
 	}
-	a := tr.render(t, k.seed, newTileCtx(h, same))
+	a := tr.render(t, k.seed, newTileCtx(h, links))
 	tr.cache[k] = a
 	return a
 }

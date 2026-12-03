@@ -70,6 +70,15 @@ func (b *Board) SameNeighbors(h Hex) [6]bool {
 	return out
 }
 
+// IsTown reports whether the tile at h is a city with cities on all six
+// sides. Such a city has grown from a village into a town.
+func (b *Board) IsTown(h Hex) bool {
+	if t, ok := b.tiles[h]; !ok || t != City {
+		return false
+	}
+	return b.SameNeighbors(h) == [6]bool{true, true, true, true, true, true}
+}
+
 // Len returns the number of placed tiles.
 func (b *Board) Len() int { return len(b.tiles) }
 

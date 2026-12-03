@@ -197,7 +197,7 @@ func (v *boardView) Draw(screen *ebiten.Image) {
 			if v.preview != nil && pt.Hex == v.previewAt {
 				alpha = 0.85
 			}
-			v.tiles.draw(screen, layer, pt.Type, pt.Hex, board.SameNeighbors(pt.Hex), cx, cy, v.zoom, alpha)
+			v.tiles.draw(screen, layer, pt.Type, pt.Hex, linksFor(board, pt.Hex), cx, cy, v.zoom, alpha)
 		}
 	}
 

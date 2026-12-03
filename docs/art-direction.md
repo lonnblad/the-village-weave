@@ -24,18 +24,20 @@ type:
 
 - **All types**: no rim along a shared edge, and the top faces overlap by a
   hair so no water shows through the seam.
-- **Village and town**: a lone city tile is a village: cottages in the six
-  corner pockets around a yard, tracks leading out, and a gärdesgård along
-  the front. City tiles next to each other grow into a wooden town instead
-  (see *Town* below). Its houses stand on lots laid out on a board-wide
-  grid, so rows of houses and the cobbled streets in front of them carry
-  straight on across neighboring town tiles. Every lot belongs to the tile
-  its center lies in, and each house fits inside its lot, so houses from
-  two tiles never overlap. Every fourth row is left open as a wider street,
-  and narrow alleys cut across the rows. Edges facing other land become
-  kitchen gardens with apple trees and a red plank fence. The more town
-  neighbors a tile has, the denser and taller it gets, and a tile with five
-  or six opens into a small market square with a pump.
+- **Village and town**: a city tile is a village (a hamlet): cottages in
+  the six corner pockets around a yard, with gravel roads to every
+  neighboring village and a gärdesgård along the front. Only a city with
+  cities on all six sides grows into a town (see *Town* below), so a large
+  cluster of cities reads as a town centre ringed by hamlets. The town
+  takes the villages' roads in from the east, west, north-west and
+  south-east: the gravel narrows into cobbled streets lined with houses
+  that meet at a small square with a pump. Villages in the other directions
+  join those roads through their neighbors. Towards the villages the town
+  ends in a green fringe. The town's houses stand in rows packed wall to
+  wall between the roads. Where towns join, the rows and the narrow
+  cobbled streets between them are laid out board-wide, so they carry on
+  across the tiles, and every house stays inside its own tile so two tiles
+  never build on the same spot.
 - **Mountain**: Swedish mountains are old and worn down, rounded rather
   than jagged. A mountain tile is a gently rolling heightfield, drawn as
   small shaded triangles: heath and spruces on the lower slopes, grey rock

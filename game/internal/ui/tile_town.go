@@ -6,36 +6,50 @@ import (
 	"math/rand/v2"
 )
 
-// Town: city tiles that lie next to each other grow from a village into a
+// Town: a city with cities on all six sides grows from a village into a
 // small wooden town, after the old houses along Smedjegatan in Jönköping.
 // Those are one- and two-storey timber houses clad in standing boards,
 // painted ochre, falu red, buff or pale grey, with white corner boards and
 // window frames and red tiled roofs. They stand shoulder to shoulder along
 // narrow cobbled streets, with gateways through to the yards behind.
 //
-// The houses sit on lots laid out on a board-wide grid, the same way the
-// grain fields do, so rows of houses and the cobbled streets in front of
-// them carry on across neighboring town tiles. Every lot belongs to the
-// tile its center lies in, so no two tiles ever build on the same spot.
-// Edges that face other land are left as kitchen gardens with apple trees
-// and plank fences, where the town gives way to the fields. The more town
-// neighbors a tile has, the denser and taller it gets, and a tile (nearly)
-// surrounded by town opens up into a small market square.
+// The houses stand in rows, packed wall to wall between the roads, so the
+// roads are lined with houses. Where towns join, the rows and the narrow
+// streets between them are laid out board-wide, the same way the grain
+// fields are, so they carry on across the tiles. Every house stays inside
+// its own tile, so no two tiles ever build on the same spot.
+//
+// The villages ringing a town stay simple hamlets. Their gravel roads run
+// on into the town, narrow into cobbled streets and meet in the middle,
+// and towards them the town ends in a green fringe, so the hamlets sit
+// around the town like its outskirts. A town ringed by villages has a
+// small square with a pump where its roads meet. Edges that face other
+// land (only possible on a board edited by hand) become kitchen gardens
+// with apple trees and a plank fence.
 
 const (
-	townRowPitch  = 0.3  // distance between rows of houses
-	townLotPitch  = 0.4  // distance between neighboring lots in a row
-	townSquare    = 0.34 // radius of the market square
-	townSquareMin = 5    // town neighbors a tile needs for a square
-	houseDepth    = 0.17 // depth of a house, in upright units
+	townRowPitch = 0.22 // distance between rows of houses
+	townSquare   = 0.22 // radius of the market square
+	townRoad     = 0.06 // how close houses come to the middle of a road
+	houseDepth   = 0.17 // depth of a house, in upright units
 )
 
-// isTown reports whether a city tile is part of a town rather than a lone
-// village.
-func (c tileCtx) isTown() bool { return c.connections() > 0 }
+// townGate reports whether a town takes a road in from a village in
+// direction d. Two straight roads cross the town, east–west and
+// north-west–south-east, and meet at the square; villages in the other
+// directions connect to the roads through their neighboring villages.
+func townGate(d int) bool { return d == 0 || d == 2 || d == 3 || d == 5 }
+
+// townRoadTo reports whether a road leads in from a village in direction d.
+func (c tileCtx) townRoadTo(d int) bool { return c.same[d] && !c.townNear[d] && townGate(d) }
+
+// hasSquare reports whether the town tile has a market square where the
+// roads from the villages meet. Only a town ringed by villages has one; in
+// a larger town the houses carry on from tile to tile.
+func (c tileCtx) hasSquare() bool { return !c.joinsTown() }
 
 func cityGround(p pen, rng *rand.Rand, c tileCtx) {
-	if c.isTown() {
+	if c.town {
 		townGround(p, rng, c)
 		return
 	}
@@ -43,17 +57,31 @@ func cityGround(p pen, rng *rand.Rand, c tileCtx) {
 }
 
 func cityObjects(p pen, rng *rand.Rand, c tileCtx) []prop {
-	if c.isTown() {
+	if c.town {
 		return townObjects(p, rng, c)
 	}
 	return villageObjects(p, rng, c)
 }
 
-// openMargin is how far a house must keep from an edge that faces other
-// land: the front edges keep a deeper garden, so the houses don't hide the
-// fence and the trees.
-func openMargin(d int) float64 {
-	if d == 4 || d == 5 { // south-west, south-east
+// fringe is where the green fringe along edge d ends, as a fraction of the
+// way out from the center.
+func (c tileCtx) fringe(d int) float64 {
+	if c.same[d] {
+		return 0.8
+	}
+	return 0.86
+}
+
+// edgeMargin is how far a house must keep from edge d. Towards other land
+// the front edges keep a deeper garden, so the houses don't hide the fence
+// and the trees.
+func (c tileCtx) edgeMargin(d int) float64 {
+	switch {
+	case c.townNear[d]: // another town: the houses stay just inside
+		return 0.01
+	case c.same[d]: // a village: the houses go right up to a thin fringe
+		return 0.06
+	case d == 4 || d == 5: // south-west, south-east
 		return 0.22
 	}
 	return 0.15
@@ -72,8 +100,7 @@ const houseGroundDepth = houseDepth * 0.45 / tileSquash
 
 // span returns how far the house reaches to the left and right of the
 // lot, including the roof's overhang and the gable side that recedes up
-// and to the right. It always fits in townLotPitch, so neighboring houses
-// never overlap, whichever tile draws first.
+// and to the right.
 func (l townLot) span() (x0, x1 float64) {
 	return l.x - l.w/2 - roofOverhang, l.x + l.w/2 + houseDepth*0.55 + roofOverhang*0.4
 }
@@ -84,8 +111,8 @@ func (l townLot) footprint() [][2]float64 {
 	x0, x1 = x0-0.01, x1+0.01
 	y0, y1 := l.y-houseGroundDepth-0.02, l.y+0.02
 	var pts [][2]float64
-	for i := range 5 {
-		x := x0 + (x1-x0)*float64(i)/4
+	for i := range 9 {
+		x := x0 + (x1-x0)*float64(i)/8
 		pts = append(pts, [2]float64{x, y0}, [2]float64{x, y1})
 	}
 	for _, y := range []float64{(y0 + y1) / 2} {
@@ -94,69 +121,129 @@ func (l townLot) footprint() [][2]float64 {
 	return pts
 }
 
-// townStreetRow reports whether board-wide row k is left open as a wider
-// street instead of a row of houses.
-func townStreetRow(k int) bool { return mod(k, 4) == 3 }
+// streetRow reports whether board-wide row k is left open as a wider
+// street instead of a row of houses. Only towns that join other towns have
+// these; a town ringed by villages uses the roads in as its streets. (Two
+// neighboring towns always agree, since each has the other as a town
+// neighbor.)
+func (c tileCtx) streetRow(k int) bool { return c.joinsTown() && mod(k, 5) == 4 }
+
+// joinsTown reports whether the town has another town as a neighbor.
+func (c tileCtx) joinsTown() bool { return c.townNear != [6]bool{} }
 
 // townLots chooses the tile's house plots.
 func townLots(c tileCtx, rng *rand.Rand) []townLot {
-	n := c.connections()
-	skip := math.Max(0.03, 0.12-0.03*float64(n)) // alleys, yards and gaps
-	tall := math.Min(0.75, 0.05+0.13*float64(n))
-	square := n >= townSquareMin
+	return packedLots(c, rng, c.rows())
+}
 
-	board := hexLayout{size: 1, sy: 1}
-	own := board.hexAt(c.wx, c.wy)
-	var lots []townLot
+// newTownLot returns a lot for a house of random width and height with its
+// front at (x, y).
+func newTownLot(rng *rand.Rand, x, y float64) townLot {
+	l := townLot{x: x, y: y, w: 0.22 + rng.Float64()*0.05, storeys: 1}
+	if rng.Float64() < 0.6 {
+		l.storeys = 2
+	}
+	return l
+}
+
+// rows returns where the fronts of the tile's rows of houses stand. A town
+// that joins other towns uses board-wide rows, so they carry on across the
+// tiles; a town ringed by villages has its own rows around the main street.
+func (c tileCtx) rows() []float64 {
+	if !c.joinsTown() {
+		return townRows
+	}
+	var ys []float64
 	kMin := int(math.Floor((c.wy - 1.2) / townRowPitch))
 	kMax := int(math.Ceil((c.wy + 1.2) / townRowPitch))
 	for k := kMin; k <= kMax; k++ {
-		if townStreetRow(k) {
-			continue
+		if !c.streetRow(k) {
+			ys = append(ys, float64(k)*townRowPitch-c.wy)
 		}
-		// Every other row is shifted half a lot, so the gaps between
-		// houses don't line up into long straight alleys.
-		off := 0.5 * float64(mod(k, 2)) * townLotPitch
-		jMin := int(math.Floor((c.wx-1.2-off)/townLotPitch)) - 1
-		jMax := int(math.Ceil((c.wx+1.2-off)/townLotPitch)) + 1
-		for j := jMin; j <= jMax; j++ {
-			w := 0.22 + rng.Float64()*0.05
-			l := townLot{
-				x:       float64(j)*townLotPitch + off - c.wx,
-				y:       float64(k)*townRowPitch - c.wy,
-				w:       w,
-				storeys: 1,
-			}
-			if rng.Float64() < tall {
-				l.storeys = 2
-			}
-			gap := rng.Float64() < skip || mod(j, 7) == 3 // narrow cross alleys
-			// The lot belongs to the tile its center lies in. Rounding to
-			// the nearest hex gives every point exactly one owner, even on
-			// an edge.
-			if board.hexAt(l.x+c.wx, l.y-houseGroundDepth/2+c.wy) != own {
+	}
+	return ys
+}
+
+// townRows are the fronts of the rows of houses in a town ringed by
+// villages: the rows nearest the middle face the east–west main street
+// from either side.
+var townRows = []float64{-0.74, -0.52, -0.3, -0.08, 0.19, 0.41, 0.63}
+
+// packedLots packs each row wall to wall with houses, between the roads,
+// the square and the edges, so the houses run right up to the roads and
+// line them. Every house stays inside its own tile, so houses from two
+// tiles never overlap.
+func packedLots(c tileCtx, rng *rand.Rand, rows []float64) []townLot {
+	square := c.hasSquare()
+	var lots []townLot
+	for _, y := range rows {
+		// Runs of houses standing wall to wall.
+		var runs [][]townLot
+		var run []townLot
+		for x := -1.0; x < 1.0; {
+			l := newTownLot(rng, x, y)
+			x0, x1 := l.span()
+			l.x += x - x0 // put the house's left end at x
+			if lotFits(l, c, square) {
+				run = append(run, l)
+				x += x1 - x0 + 0.005
 				continue
 			}
-			if gap || !lotFits(l, c, square) {
-				continue
+			if len(run) > 0 {
+				runs = append(runs, run)
+				run = nil
 			}
-			lots = append(lots, l)
+			x += 0.01
+		}
+		if len(run) > 0 {
+			runs = append(runs, run)
+		}
+		// Center each run in the space it stands in, without moving it
+		// into the next run.
+		for i, r := range runs {
+			limit := 0.3
+			if i+1 < len(runs) {
+				_, end := r[len(r)-1].span()
+				next, _ := runs[i+1][0].span()
+				limit = next - end - 0.005
+			}
+			shift := 0.0
+			for s := 0.01; s < limit; s += 0.01 {
+				if !runFits(r, s, c, square) {
+					break
+				}
+				shift = s
+			}
+			for _, l := range r {
+				l.x += shift / 2
+				lots = append(lots, l)
+			}
 		}
 	}
 	return lots
 }
 
-// lotFits reports whether a house on l stays clear of the square and out of
-// the gardens along edges that face other land.
+func runFits(run []townLot, shift float64, c tileCtx, square bool) bool {
+	for _, l := range run {
+		l.x += shift
+		if !lotFits(l, c, square) {
+			return false
+		}
+	}
+	return true
+}
+
+// lotFits reports whether a house on l stays clear of the square and the
+// roads, and out of the fringe along edges that don't lead to another town.
 func lotFits(l townLot, c tileCtx, square bool) bool {
 	for _, pt := range l.footprint() {
 		x, y := pt[0], pt[1]
 		for d := range 6 {
-			if c.same[d] {
-				continue
-			}
 			ex, ey := edgeDir(d)
-			if x*ex+y*ey > sqrt3/2-openMargin(d) {
+			if x*ex+y*ey > sqrt3/2-c.edgeMargin(d) {
+				return false
+			}
+			if c.townRoadTo(d) && distToSegment(x, y, 0, 0, ex*sqrt3/2, ey*sqrt3/2) < townRoad {
 				return false
 			}
 		}
@@ -165,6 +252,13 @@ func lotFits(l townLot, c tileCtx, square bool) bool {
 		}
 	}
 	return true
+}
+
+func distToSegment(px, py, ax, ay, bx, by float64) float64 {
+	dx, dy := bx-ax, by-ay
+	t := ((px-ax)*dx + (py-ay)*dy) / (dx*dx + dy*dy)
+	t = math.Max(0, math.Min(1, t))
+	return math.Hypot(px-(ax+dx*t), py-(ay+dy*t))
 }
 
 func townGround(p pen, rng *rand.Rand, c tileCtx) {
@@ -181,30 +275,31 @@ func townGround(p pen, rng *rand.Rand, c tileCtx) {
 		p.ellipse(pt[0], pt[1], 0.03+rng.Float64()*0.05, 0.015+rng.Float64()*0.02, dirtDark)
 	}
 
-	// A cobbled street along the front of every row of houses.
+	// A trodden path along the front of every row of houses, and a narrow
+	// cobbled street where a row is left open.
 	kMin := int(math.Floor((c.wy - 1.2) / townRowPitch))
 	kMax := int(math.Ceil((c.wy + 1.2) / townRowPitch))
 	for k := kMin; k <= kMax; k++ {
 		y := float64(k)*townRowPitch - c.wy
-		if townStreetRow(k) {
-			p.rect(-1.2, y-0.2, 2.4, 0.33, cobble)
-			cobbleStones(p, rng, -1.1, y-0.04, 1.1, y-0.04, 0.15)
+		if c.streetRow(k) {
+			p.rect(-1.2, y-0.1, 2.4, 0.1, cobble)
+			cobbleStones(p, rng, -1.1, y-0.05, 1.1, y-0.05, 0.035)
 			continue
 		}
-		p.rect(-1.2, y-0.01, 2.4, 0.13, cobble)
-		cobbleStones(p, rng, -1.1, y+0.055, 1.1, y+0.055, 0.05)
+		p.rect(-1.2, y+0.005, 2.4, 0.05, dirt)
 	}
-	if c.connections() >= townSquareMin {
+	if c.hasSquare() {
 		p.ellipse(0, 0, townSquare+0.05, (townSquare+0.05)*math.Sqrt(0.8), cobble)
-		for _, pt := range scatter(rng, 70, townSquare) {
+		for _, pt := range scatter(rng, 30, townSquare) {
 			p.ellipse(pt[0], pt[1]*0.9, 0.016, 0.011, cobbleStone)
 		}
 	}
 
-	// Kitchen gardens along edges that face other land.
+	// A green fringe towards the villages around the town, and kitchen
+	// gardens along edges that face other land.
 	for d := range 6 {
-		if !c.same[d] {
-			edgeBand(p, d, 0.86, meadow)
+		if !c.townNear[d] {
+			edgeBand(p, d, c.fringe(d), meadow)
 		}
 	}
 	for d := range 6 {
@@ -215,6 +310,31 @@ func townGround(p pen, rng *rand.Rand, c tileCtx) {
 			x, y := alongEdge(d, t, 0.9)
 			p.ellipse(x, y, 0.035, 0.018, gardenBed)
 		}
+	}
+
+	// Village roads come in as dirt tracks, matching the village side of
+	// the edge, and turn into cobbled streets that meet in the middle.
+	for d := range 6 {
+		if !c.townRoadTo(d) {
+			continue
+		}
+		ex, ey := edgeDir(d)
+		nx, ny := -ey, ex
+		// The track is as wide as the village's at the edge and narrows
+		// as it enters the town.
+		at := func(t, w float64) (float64, float64) { return ex*t + nx*w, ey*t + ny*w + 0.02 }
+		x0, y0 := at(0.5, -0.05)
+		x1, y1 := at(1.1, -0.075)
+		x2, y2 := at(1.1, 0.075)
+		x3, y3 := at(0.5, 0.05)
+		p.poly(dirt, x0, y0, x1, y1, x2, y2, x3, y3)
+		for _, w := range []float64{-0.03, 0.03} {
+			ax, ay := at(0.7, w)
+			bx, by := at(1.1, w*1.15)
+			p.line(ax, ay, bx, by, 0.008, dirtDark)
+		}
+		p.line(0, 0, ex*0.58, ey*0.58, 0.1, cobble)
+		cobbleStones(p, rng, 0, 0, ex*0.58, ey*0.58, 0.03)
 	}
 }
 
@@ -247,13 +367,14 @@ func townObjects(p pen, rng *rand.Rand, c tileCtx) []prop {
 		add(l.x, l.y, h.draw)
 	}
 
-	if c.connections() >= townSquareMin {
+	if c.hasSquare() {
 		add(0.04, 0.06, waterPump)
 		r := rand.New(rand.NewPCG(rng.Uint64(), 0))
 		add(-0.16, -0.04, func(q pen) { birch(q, 0.4, r) })
 	}
 
-	// Apple trees in the gardens and a red plank fence along the front.
+	// Apple trees and a red plank fence in the gardens along edges that
+	// face other land.
 	for d := range 6 {
 		if c.same[d] {
 			continue
