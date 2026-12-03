@@ -10,10 +10,13 @@ import (
 	"golang.org/x/image/font/gofont/goregular"
 )
 
+// fontFace is the face type the UI draws text with.
+type fontFace = text.Face
+
 type fonts struct {
-	title  text.Face
-	button text.Face
-	small  text.Face
+	title  fontFace
+	button fontFace
+	small  fontFace
 }
 
 func loadFonts() (*fonts, error) {
@@ -40,4 +43,10 @@ func drawCentered(dst *ebiten.Image, s string, face text.Face, x, y float64, clr
 	op.PrimaryAlign = text.AlignCenter
 	op.SecondaryAlign = text.AlignCenter
 	text.Draw(dst, s, face, op)
+}
+
+// measure returns the width of s in face.
+func measure(s string, face fontFace) float64 {
+	w, _ := text.Measure(s, face, 0)
+	return w
 }

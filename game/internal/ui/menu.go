@@ -6,6 +6,8 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
 	"github.com/hajimehoshi/ebiten/v2/vector"
+
+	"github.com/lonnblad/the-village-weave/game/internal/core"
 )
 
 type menuItem struct {
@@ -18,12 +20,14 @@ type menuItem struct {
 // (arrow keys / W / S to move, Enter / Space to choose).
 type menu struct {
 	fonts    *fonts
+	lake     *ebiten.Image
+	tiles    *tileRenderer
 	items    []menuItem
 	selected int
 }
 
 func newMenu(f *fonts) *menu {
-	m := &menu{fonts: f}
+	m := &menu{fonts: f, lake: newLake(), tiles: newTileRenderer(78)}
 	m.items = []menuItem{
 		{label: "Play", action: func() (sceneID, error) { return sceneBoard, nil }},
 		{label: "Exit", action: func() (sceneID, error) { return stay, ebiten.Termination }},
@@ -62,6 +66,25 @@ func (m *menu) Update() (sceneID, error) {
 }
 
 func (m *menu) Draw(screen *ebiten.Image) {
+	screen.DrawImage(m.lake, nil)
+
+	// A few tiles floating on the lake, to set the scene.
+	deco := []struct {
+		t    core.TileType
+		x, y float64
+	}{
+		{core.Forest, 125, 340}, {core.Mountain, 240, 530},
+		{core.City, 835, 340}, {core.Grain, 720, 530},
+	}
+	for i, d := range deco {
+		m.tiles.draw(screen, d.t, core.Hex{Q: i, R: 7}, d.x, d.y)
+	}
+
+	// Title on a parchment banner.
+	const bw, bh = 560.0, 96.0
+	bx, by := float32((ScreenWidth-bw)/2), float32(ScreenHeight/2-130-bh/2)
+	vector.FillRect(screen, bx, by, bw, bh, colorBackground, true)
+	vector.StrokeRect(screen, bx, by, bw, bh, 3, colorButtonEdge, true)
 	drawCentered(screen, "The Village Weave", m.fonts.title, ScreenWidth/2, ScreenHeight/2-130, colorText)
 
 	for i, it := range m.items {
