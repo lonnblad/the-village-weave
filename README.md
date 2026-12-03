@@ -4,8 +4,17 @@ A cozy settlement puzzle game written in Go with [Ebitengine](https://ebitengine
 
 ## Layout
 
-- `cmd/game` – Ebitengine front end (input → commands, draws state)
-- `internal/core` – pure game rules and state; no rendering imports
+A monorepo with one Go module, grouped by product. Each product gets a
+top-level directory; only what a binary actually imports ends up in it.
+
+- `game/` – the game client
+  - `cmd/game` – Ebitengine front end (input → commands, draws state)
+  - `internal/core` – pure game rules and state; no rendering imports
+
+Future products (e.g. `server/`, `tools/`) get their own top-level
+directories. Code under `<product>/internal/` can only be used by that
+product (enforced by Go and by the Bazel visibility Gazelle generates), so a
+`shared/` directory is for code more than one product needs.
 
 ## Prerequisites
 
@@ -14,11 +23,11 @@ A cozy settlement puzzle game written in Go with [Ebitengine](https://ebitengine
 ## Common commands
 
 ```bash
-bazelisk run //cmd/game                  # run the game
-bazelisk test //...                      # run all tests
-bazelisk build --config=wasm //cmd/game  # WebAssembly build
-bazelisk run //:gazelle                  # regenerate BUILD files after adding packages/imports
-bazelisk mod tidy                        # sync MODULE.bazel after changing go.mod
+bazelisk run //game/cmd/game                  # run the game
+bazelisk test //...                           # run all tests
+bazelisk build --config=wasm //game/cmd/game  # WebAssembly build
+bazelisk run //:gazelle                       # regenerate BUILD files after adding packages/imports
+bazelisk mod tidy                             # sync MODULE.bazel after changing go.mod
 ```
 
 After adding a Go dependency: `go get <module>`, `go mod tidy`, then `bazelisk mod tidy` and `bazelisk run //:gazelle`.

@@ -9,7 +9,7 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/ebitenutil"
 
-	"github.com/lonnblad/the-village-weave/internal/core"
+	"github.com/lonnblad/the-village-weave/game/internal/core"
 )
 
 const (

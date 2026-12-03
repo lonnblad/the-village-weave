@@ -40,4 +40,4 @@ jobs:
         run: bazel build --config=ci //...
 
       - name: Build (WebAssembly)
-        run: bazel build --config=ci --config=wasm //cmd/game
+        run: bazel build --config=ci --config=wasm //game/cmd/game
