@@ -1,0 +1,4 @@
+load("@gazelle//:def.bzl", "gazelle")
+
+# gazelle:prefix github.com/lonnblad/the-village-weave
+gazelle(name = "gazelle")
