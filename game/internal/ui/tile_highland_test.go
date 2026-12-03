@@ -29,7 +29,7 @@ func TestMountainHeightsMatchAcrossSharedEdges(t *testing.T) {
 			}
 		}
 		shape := func(h core.Hex) mountainShape {
-			return newMountainShape(tileCtx{same: b.SameNeighbors(h)}, rand.New(rand.NewPCG(uint64(trial), seedFor(h))))
+			return newMountainShape(tileCtx{tileLinks: tileLinks{same: b.SameNeighbors(h)}}, rand.New(rand.NewPCG(uint64(trial), seedFor(h))))
 		}
 		for _, pt := range b.Tiles() {
 			if pt.Type != core.Mountain {

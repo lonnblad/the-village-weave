@@ -24,10 +24,20 @@ type:
 
 - **All types**: no rim along a shared edge, and the top faces overlap by a
   hair so no water shows through the seam.
-- **Village**: roads run from the yard to each neighboring village and meet
-  at the shared edge. Buildings sit in the six corner pockets, which roads
-  never cross. Front edges that don't lead to another village get a
-  gärdesgård.
+- **Village and town**: a city tile is a village (a hamlet): cottages in
+  the six corner pockets around a yard, with gravel roads to every
+  neighboring village and a gärdesgård along the front. Only a city with
+  cities on all six sides grows into a town (see *Town* below), so a large
+  cluster of cities reads as a town centre ringed by hamlets. The town
+  takes the villages' roads in from the east, west, north-west and
+  south-east: the gravel narrows into cobbled streets lined with houses
+  that meet at a small square with a pump. Villages in the other directions
+  join those roads through their neighbors. Towards the villages the town
+  ends in a green fringe. The town's houses stand in rows packed wall to
+  wall between the roads. Where towns join, the rows and the narrow
+  cobbled streets between them are laid out board-wide, so they carry on
+  across the tiles, and every house stays inside its own tile so two tiles
+  never build on the same spot.
 - **Mountain**: Swedish mountains are old and worn down, rounded rather
   than jagged. A mountain tile is a gently rolling heightfield, drawn as
   small shaded triangles: heath and spruces on the lower slopes, grey rock
@@ -36,15 +46,15 @@ type:
   a line of mountains is one continuous ridge and a cluster one broad
   massif. Each tile adds a low rounded summit, a little higher the more
   mountain neighbors it has. A lone mountain is a single rounded hill.
-
-Boards are drawn in two passes, all tiles' ground and sides first and then
-all props back to front, so a tile's ground never hides the trees, roofs or
-mountain flanks of the tile behind it.
 - **Forest**: trees run right up to edges shared with another forest.
   Elsewhere the wood thins into a grassy fringe where birches take over.
 - **Grain**: field strips are laid out in board-wide coordinates, so they
   continue straight across neighboring grain tiles. Other edges get a grass
   margin and a dry-stone wall; a lone field keeps its clearance cairn.
+
+Boards are drawn in two passes, all tiles' ground and sides first and then
+all props back to front, so a tile's ground never hides the trees, roofs or
+mountain flanks of the tile behind it.
 
 ## Småland references
 
@@ -52,6 +62,13 @@ mountain flanks of the tile behind it.
   corners, small windows and sod roofs laid over birch bark. In this era
   many were unpainted weathered timber; falu red was a sign of wealth that
   only became common later, so villages mix the two.
+- **Town**: modeled on the old wooden houses of Smedjegatan in Jönköping.
+  One- and two-storey timber houses clad in standing boards, painted ochre,
+  falu red, buff, pale grey or sage, with white corner boards, belts and
+  window frames, and red tiled roofs (a few tarred board roofs). They stand
+  on low stone plinths, close together along cobbled streets, some with a
+  small gable dormer (*frontespis*) on the roof or a gateway (*port*)
+  through to the yard behind, and brick or whitewashed chimneys.
 - **Farm buildings**: the *härbre* (storehouse) on stone footings with an
   overhanging upper floor, kept a little apart from the houses.
 - **Landscape**: *gärdesgård* roundpole fences, dry-stone walls and

@@ -78,6 +78,27 @@ func TestSameNeighbors(t *testing.T) {
 	}
 }
 
+func TestIsTown(t *testing.T) {
+	b := NewBoard()
+	b.Place(Hex{0, 0}, City)
+	for i, n := range (Hex{}).Neighbors() {
+		if b.IsTown(Hex{}) {
+			t.Fatalf("a city with %d city neighbors is a town", i)
+		}
+		b.Place(n, City)
+	}
+	if !b.IsTown(Hex{}) {
+		t.Error("a city ringed by cities is not a town")
+	}
+	if b.IsTown(Hex{1, 0}) {
+		t.Error("a city on the edge of the ring is a town")
+	}
+	b.Place(Hex{0, 0}, Forest)
+	if b.IsTown(Hex{}) {
+		t.Error("a forest ringed by cities is a town")
+	}
+}
+
 func TestPlaceReplaces(t *testing.T) {
 	b := NewBoard()
 	b.Place(Hex{1, 1}, Forest)
