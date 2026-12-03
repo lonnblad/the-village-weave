@@ -20,7 +20,7 @@ const (
 	tileSquash    = 0.75 // vertical squash of the top face (three-quarter view)
 	tileDepth     = 0.17 // side height, in hex radii
 	tileHeadroom  = 1.65 // room above the top face for trees, roofs and peaks, in hex radii
-	tileImagePadd = 10
+	tileImagePadd = 18
 )
 
 // tileArt is a rendered tile and where its top-face center lies in its
@@ -48,6 +48,14 @@ type tileCtx struct {
 	// wx, wy is the tile's center in board-wide tile units, for patterns
 	// that must line up across tiles (such as field strips).
 	wx, wy float64
+}
+
+func newTileCtx(h core.Hex, same [6]bool) tileCtx {
+	return tileCtx{
+		same: same,
+		wx:   sqrt3 * (float64(h.Q) + float64(h.R)/2),
+		wy:   1.5 * float64(h.R),
+	}
 }
 
 func (c tileCtx) connections() int {
@@ -114,12 +122,7 @@ func (tr *tileRenderer) get(t core.TileType, h core.Hex, same [6]bool) *tileArt 
 	if a, ok := tr.cache[k]; ok {
 		return a
 	}
-	ctx := tileCtx{
-		same: same,
-		wx:   sqrt3 * (float64(h.Q) + float64(h.R)/2),
-		wy:   1.5 * float64(h.R),
-	}
-	a := tr.render(t, k.seed, ctx)
+	a := tr.render(t, k.seed, newTileCtx(h, same))
 	tr.cache[k] = a
 	return a
 }
@@ -141,7 +144,7 @@ func styleFor(t core.TileType) tileStyle {
 	case core.Mountain:
 		return tileStyle{[3]color.Color{graniteLight, graniteMid, graniteDark}, highlandGround, highlandObjects}
 	case core.City:
-		return tileStyle{soil, villageGround, villageObjects}
+		return tileStyle{soil, cityGround, cityObjects}
 	}
 	return tileStyle{soil, func(p pen, _ *rand.Rand, _ tileCtx) { p.rect(-1.2, -1.2, 2.4, 2.4, meadow) }, nil}
 }
