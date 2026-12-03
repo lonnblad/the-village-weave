@@ -2,19 +2,13 @@
 // or any other rendering, I/O or networking package.
 package core
 
-// Game is the pure game state, advanced one tick at a time.
+// Game is the pure game state.
 type Game struct {
-	ticks int
+	board *Board
 }
 
-// New returns a fresh game.
-func New() *Game { return &Game{} }
+// New returns a fresh game on the starter board.
+func New() *Game { return &Game{board: NewStarterBoard()} }
 
-// Update advances the game by one tick.
-func (g *Game) Update() { g.ticks++ }
-
-// Ticks returns how many ticks have elapsed.
-func (g *Game) Ticks() int { return g.ticks }
-
-// Greeting is the text the UI shows.
-func (g *Game) Greeting() string { return "Hello, Village Weave!" }
+// Board returns the game board.
+func (g *Game) Board() *Board { return g.board }

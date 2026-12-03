@@ -8,8 +8,9 @@ A monorepo with one Go module, grouped by product. Each product gets a
 top-level directory; only what a binary actually imports ends up in it.
 
 - `game/` – the game client
-  - `cmd/game` – Ebitengine front end (input → commands, draws state)
-  - `internal/core` – pure game rules and state; no rendering imports
+  - `cmd/game` – entry point; opens the window
+  - `internal/ui` – Ebitengine front end: menu and board screens, tile art (input → commands, draws state)
+  - `internal/core` – pure game rules and state (hex grid, tiles, board); no rendering imports
 
 Future products (e.g. `server/`, `tools/`) get their own top-level
 directories. Code under `<product>/internal/` can only be used by that

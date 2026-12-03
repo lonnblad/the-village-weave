@@ -2,12 +2,12 @@ package core
 
 import "testing"
 
-func TestUpdateAdvancesTicks(t *testing.T) {
+func TestNewGameHasStarterBoard(t *testing.T) {
 	g := New()
-	for range 3 {
-		g.Update()
+	if got := g.Board().Len(); got != 7 {
+		t.Fatalf("Board().Len() = %d, want 7", got)
 	}
-	if got := g.Ticks(); got != 3 {
-		t.Fatalf("Ticks() = %d, want 3", got)
+	if got, _ := g.Board().At(Hex{}); got != City {
+		t.Fatalf("center tile = %v, want City", got)
 	}
 }
