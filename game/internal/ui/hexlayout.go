@@ -1,0 +1,52 @@
+package ui
+
+import (
+	"math"
+
+	"github.com/lonnblad/the-village-weave/game/internal/core"
+)
+
+var sqrt3 = math.Sqrt(3)
+
+// hexLayout converts between hex coordinates and screen pixels for
+// pointy-top hexes of the given circumradius, centered on origin.
+type hexLayout struct {
+	size             float64
+	originX, originY float64
+}
+
+// center returns the pixel center of h.
+func (l hexLayout) center(h core.Hex) (x, y float64) {
+	x = l.size * sqrt3 * (float64(h.Q) + float64(h.R)/2)
+	y = l.size * 1.5 * float64(h.R)
+	return x + l.originX, y + l.originY
+}
+
+// corner returns the i-th corner (0..5, clockwise from upper right) of a
+// pointy-top hex of radius r centered on (cx, cy).
+func corner(cx, cy, r float64, i int) (x, y float64) {
+	a := math.Pi / 180 * float64(60*i-30)
+	return cx + r*math.Cos(a), cy + r*math.Sin(a)
+}
+
+// hexAt returns the hex containing pixel (x, y).
+func (l hexLayout) hexAt(x, y float64) core.Hex {
+	x, y = x-l.originX, y-l.originY
+	q := (sqrt3/3*x - y/3) / l.size
+	r := (2.0 / 3 * y) / l.size
+	return roundHex(q, r)
+}
+
+// roundHex rounds fractional axial coordinates to the nearest hex.
+func roundHex(q, r float64) core.Hex {
+	s := -q - r
+	rq, rr, rs := math.Round(q), math.Round(r), math.Round(s)
+	dq, dr, ds := math.Abs(rq-q), math.Abs(rr-r), math.Abs(rs-s)
+	switch {
+	case dq > dr && dq > ds:
+		rq = -rr - rs
+	case dr > ds:
+		rr = -rq - rs
+	}
+	return core.Hex{Q: int(rq), R: int(rr)}
+}

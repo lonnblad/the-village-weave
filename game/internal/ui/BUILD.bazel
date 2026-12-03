@@ -1,0 +1,32 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "ui",
+    srcs = [
+        "app.go",
+        "boardview.go",
+        "colors.go",
+        "fonts.go",
+        "hexlayout.go",
+        "menu.go",
+        "tiles.go",
+    ],
+    importpath = "github.com/lonnblad/the-village-weave/game/internal/ui",
+    visibility = ["//game:__subpackages__"],
+    deps = [
+        "//game/internal/core",
+        "@com_github_hajimehoshi_ebiten_v2//:ebiten",
+        "@com_github_hajimehoshi_ebiten_v2//inpututil",
+        "@com_github_hajimehoshi_ebiten_v2//text/v2:text",
+        "@com_github_hajimehoshi_ebiten_v2//vector",
+        "@org_golang_x_image//font/gofont/gobold",
+        "@org_golang_x_image//font/gofont/goregular",
+    ],
+)
+
+go_test(
+    name = "ui_test",
+    srcs = ["hexlayout_test.go"],
+    embed = [":ui"],
+    deps = ["//game/internal/core"],
+)

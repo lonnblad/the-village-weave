@@ -2,13 +2,22 @@ load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 go_library(
     name = "core",
-    srcs = ["game.go"],
+    srcs = [
+        "board.go",
+        "game.go",
+        "hex.go",
+        "tile.go",
+    ],
     importpath = "github.com/lonnblad/the-village-weave/game/internal/core",
     visibility = ["//game:__subpackages__"],
 )
 
 go_test(
     name = "core_test",
-    srcs = ["game_test.go"],
+    srcs = [
+        "board_test.go",
+        "game_test.go",
+        "hex_test.go",
+    ],
     embed = [":core"],
 )
