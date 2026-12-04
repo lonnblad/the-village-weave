@@ -100,7 +100,11 @@ func strays(p pen, rng *rand.Rand, c tileCtx) []prop {
 			continue
 		}
 		for range 1 + rng.IntN(2) {
-			x, y := alongEdge(d, 0.15+rng.Float64()*0.7, 1.02+rng.Float64()*0.05)
+			t := 0.15 + rng.Float64()*0.7
+			x, y := alongEdge(d, t, 1.02+rng.Float64()*0.05)
+			if c.edgeWay(d, t) {
+				continue
+			}
 			r := rand.New(rand.NewPCG(rng.Uint64(), 0))
 			if rng.Float64() < 0.6 {
 				h := 0.22 + rng.Float64()*0.08
@@ -124,6 +128,9 @@ func scree(p pen, c tileCtx) []prop {
 		}
 		for _, s := range c.seamSpots(d, 5, 0.06, 3) {
 			r := rand.New(rand.NewPCG(uint64(s.roll*1e9), 7))
+			if c.onWay(s.x, s.y, 0.03) {
+				continue
+			}
 			size := 0.025 + s.size*0.025
 			x, y := s.x, s.y
 			props = append(props, prop{y, func() { boulder(p.at(x, y), size, s.roll < 0.4, r) }})

@@ -27,7 +27,8 @@ func villageRoads(c tileCtx) []int {
 	var roads []int
 	for d := range 6 {
 		// A town only takes roads in from some directions (see townGate).
-		if c.same[d] && (!c.townNear[d] || townGate((d+3)%6)) {
+		// A main road comes in from wherever it comes.
+		if c.same[d] && (!c.townNear[d] || townGate((d+3)%6)) || c.way.Road[d] {
 			roads = append(roads, d)
 		}
 	}
@@ -59,12 +60,12 @@ const (
 	pathEnd  = 0.84
 )
 
-// track draws a cart road with wheel ruts from the center out to dist along
-// direction d.
+// track draws a village street with wheel ruts from the center out to dist
+// along direction d.
 func track(p pen, d int, dist float64) {
 	ex, ey := edgeDir(d)
-	p.line(0, 0.02, ex*dist, ey*dist+0.02, 0.15, dirt)
-	nx, ny := -ey*0.035, ex*0.035
+	p.line(0, 0.02, ex*dist, ey*dist+0.02, streetW, dirt)
+	nx, ny := -ey*0.017, ex*0.017
 	p.line(nx, ny, ex*dist+nx, ey*dist+ny, 0.008, dirtDark)
 	p.line(-nx, -ny, ex*dist-nx, ey*dist-ny, 0.008, dirtDark)
 }
@@ -73,7 +74,7 @@ func track(p pen, d int, dist float64) {
 func footpath(p pen, d int) {
 	ex, ey := edgeDir(d)
 	nx, ny := -ey, ex
-	w0, w1 := 0.06, 0.012
+	w0, w1 := streetW/2, 0.012
 	a, b := trackEnd, pathEnd
 	p.poly(dirt,
 		ex*a+nx*w0, ey*a+ny*w0, ex*b+nx*w1, ey*b+ny*w1,
@@ -84,6 +85,9 @@ func footpath(p pen, d int) {
 func villageGround(p pen, rng *rand.Rand, c tileCtx) {
 	meadowGround(p, rng, meadow, meadowLight, meadowDark, 22)
 	for _, d := range villageRoads(c) {
+		if c.way.Road[d] {
+			continue // drawn with the main roads, over the seams (see wayGround)
+		}
 		if c.same[d] {
 			track(p, d, 1.1) // on into the next village
 			continue
@@ -146,7 +150,7 @@ func villageObjects(p pen, rng *rand.Rand, c tileCtx) []prop {
 	}
 	ends := map[int]bool{}
 	for _, d := range villageRoads(c) {
-		ends[d] = !c.same[d]
+		ends[d] = !c.same[d] && !c.way.Road[d]
 		if !ends[d] {
 			continue
 		}
@@ -177,6 +181,9 @@ func villageObjects(p pen, rng *rand.Rand, c tileCtx) []prop {
 		case road && end && c.near[d] == core.Grain:
 			fence(d, 0.2, 0.42) // with the gate in the gap
 			fence(d, 0.6, 0.8)
+		case road && c.way.Road[d] && !c.same[d], !road && c.way.Path[d]:
+			fence(d, 0.2, 0.4) // with a gap for the road or path
+			fence(d, 0.62, 0.8)
 		case !road:
 			fence(d, 0.2, 0.8)
 		}

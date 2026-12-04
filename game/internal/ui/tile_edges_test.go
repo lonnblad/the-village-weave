@@ -72,3 +72,25 @@ func TestLinksForKnowsNeighborTypes(t *testing.T) {
 		}
 	}
 }
+
+// A main road crosses each of its edges at the edge's middle, so it meets
+// the road on the next tile; and a homestead never stands on the road.
+func TestRoadsMeetAtEdgeMiddles(t *testing.T) {
+	for a := range 6 {
+		for b := a + 1; b < 6; b++ {
+			var c tileCtx
+			c.way.Road[a], c.way.Road[b] = true, true
+			for _, e := range []int{a, b} {
+				ex, ey := edgeDir(e)
+				if d, _, _ := c.roadDist(ex*sqrt3/2, ey*sqrt3/2); d > 1e-9 {
+					t.Errorf("road %d-%d misses the middle of edge %d by %.3f", a, b, e, d)
+				}
+			}
+			c.home = core.Homestead{Trade: core.Croft, Dir: (a + 1) % 6}
+			hx, hy := c.homeCenter()
+			if d, _, _ := c.roadDist(hx, hy); d < homeR {
+				t.Errorf("road %d-%d: homestead %.2f from the road", a, b, d)
+			}
+		}
+	}
+}

@@ -43,11 +43,13 @@ type mountainShape struct {
 	home         bool
 	homeX, homeY float64
 	padH         float64
+	// ctx answers where the tile's roads run, for tinting the terrain.
+	ctx tileCtx
 }
 
 func newMountainShape(c tileCtx, rng *rand.Rand) mountainShape {
 	n := float64(c.connections())
-	m := mountainShape{same: c.same, linked: n > 0}
+	m := mountainShape{same: c.same, linked: n > 0, ctx: c}
 	if m.linked {
 		m.summit = 0.1 + 0.035*n + rng.Float64()*0.1
 	} else {
@@ -62,7 +64,7 @@ func newMountainShape(c tileCtx, rng *rand.Rand) mountainShape {
 	if c.hasHome() {
 		// The summit stands back from the homestead, and lower when it would
 		// rise in front of it.
-		ex, ey := edgeDir(c.home.Dir)
+		ex, ey := c.homeDir()
 		m.summitX, m.summitY = -ex*0.18, -ey*0.18
 		if ey < 0 {
 			m.summit *= 0.6
@@ -174,7 +176,7 @@ func highlandObjects(p pen, rng *rand.Rand, c tileCtx) []prop {
 	// higher up.
 	for _, pt := range scatter(rng, 34, 0.86) {
 		x, y := pt[0], pt[1]
-		if c.homeClear(x, y, 0.04) {
+		if c.homeClear(x, y, 0.04) || c.onWay(x, y, 0.06) {
 			continue
 		}
 		h := m.height(x, y)
@@ -218,6 +220,12 @@ func (m mountainShape) drawTriangle(p pen, tri [3][2]float64, jitter float64, pa
 		rockiness *= 0.45 // patches of heath and moss on the tops
 	}
 	base := mix(heath, rockMid, rockiness)
+	if m.ctx.hasRoad() {
+		// A road over the mountain: a pale band of trodden gravel.
+		cx, cy := (tri[0][0]+tri[1][0]+tri[2][0])/3, (tri[0][1]+tri[1][1]+tri[2][1])/3
+		d, _, _ := m.ctx.roadDist(cx, cy)
+		base = mix(base, dirt, 0.85*(1-smoothstep((d-0.03)/0.06)))
+	}
 	if m.home {
 		// The quarry's yard of trodden spoil.
 		cx, cy := (tri[0][0]+tri[1][0]+tri[2][0])/3, (tri[0][1]+tri[1][1]+tri[2][1])/3

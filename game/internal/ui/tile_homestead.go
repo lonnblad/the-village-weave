@@ -31,21 +31,54 @@ const (
 
 func (c tileCtx) hasHome() bool { return c.home.Trade != core.NoTrade }
 
-// homeCenter returns the middle of the homestead's yard.
+// homeCenter returns the middle of the homestead's yard: towards its
+// settlement, or where a main road crosses the tile, beside the road on the
+// side nearest the settlement.
 func (c tileCtx) homeCenter() (x, y float64) {
 	ex, ey := edgeDir(c.home.Dir)
-	return ex * homeDist, ey * homeDist
+	if !c.hasRoad() {
+		return ex * homeDist, ey * homeDist
+	}
+	sx, sy := ex*sqrt3/2, ey*sqrt3/2 // where the settlement is
+	best, bestX, bestY := math.Inf(1), 0.0, 0.0
+	for i := range 12 {
+		a := float64(i) * math.Pi / 6
+		px, py := math.Cos(a)*homeDist, math.Sin(a)*homeDist
+		d, _, _ := c.roadDist(px, py)
+		score := math.Hypot(px-sx, py-sy)
+		if d < homeR+0.07 {
+			score += 10 - d // only if nothing else is clear of the road
+		}
+		if score < best {
+			best, bestX, bestY = score, px, py
+		}
+	}
+	return bestX, bestY
+}
+
+// homeDir returns the unit vector from the tile's center towards the
+// homestead.
+func (c tileCtx) homeDir() (x, y float64) {
+	hx, hy := c.homeCenter()
+	l := math.Hypot(hx, hy)
+	return hx / l, hy / l
 }
 
 // homeExtra returns the center and radius of the extra ground a croft
 // keeps on its tile's inner side: a field cleared in the forest, or a stand
-// of trees left among the fields.
+// of trees left among the fields. A road leaves no room for it.
 func (c tileCtx) homeExtra() (x, y, r float64, ok bool) {
 	if c.home.Trade != core.Croft {
 		return 0, 0, 0, false
 	}
-	ex, ey := edgeDir(c.home.Dir)
-	return -ex * 0.24, -ey * 0.24, 0.17, true
+	nx, ny := c.homeDir()
+	x, y, r = -nx*0.24, -ny*0.24, 0.17
+	if c.hasRoad() {
+		if d, _, _ := c.roadDist(x, y); d < r+roadW {
+			return 0, 0, 0, false
+		}
+	}
+	return x, y, r, true
 }
 
 // homeClear reports whether the ground point (x, y) belongs to the
@@ -69,7 +102,7 @@ func (c tileCtx) homeClear(x, y, margin float64) bool {
 }
 
 // homeGround paints the homestead's ground on a flat tile: a ragged patch
-// of clr, the yard and the footpath out towards the settlement.
+// of clr and the yard. Its path is drawn with the roads (see homePath).
 func homeGround(p pen, rng *rand.Rand, c tileCtx, own core.TileType, clr color.Color) {
 	if !c.hasHome() {
 		return
@@ -96,19 +129,81 @@ func homeGround(p pen, rng *rand.Rand, c tileCtx, own core.TileType, clr color.C
 		kx, ky := hx-0.12, hy+0.03
 		p.ellipse(kx, ky, 0.2, 0.13, sootGround)
 	}
-	// The yard and the path towards the settlement, fading out short of
-	// the edge so it meets the village's own track or gate.
 	p.ellipse(hx, hy+0.02, 0.17, 0.11, dirt)
-	ex, ey := edgeDir(c.home.Dir)
-	nx, ny := -ey, ex
-	a, b := homeDist+0.1, 0.82
-	w0, w1 := 0.045, 0.012
-	p.poly(dirt,
-		ex*a+nx*w0, ey*a+ny*w0, ex*b+nx*w1, ey*b+ny*w1,
-		ex*b-nx*w1, ey*b-ny*w1, ex*a-nx*w0, ey*a-ny*w0)
 	for _, pt := range scatter(rng, 6, 0.12) {
 		p.ellipse(hx+pt[0], hy+0.02+pt[1]*0.6, 0.02, 0.01, dirtDark)
 	}
+}
+
+// homePath draws the homestead's path: to the nearest point of a main road
+// on its tile, or else out across the edge towards its settlement, where
+// the village carries it on.
+func homePath(p pen, c tileCtx) {
+	if !c.hasHome() {
+		return
+	}
+	gravel(p, c.homePathLine(), pathW, false)
+}
+
+// homePathLine returns the homestead's path as ground points.
+func (c tileCtx) homePathLine() [][2]float64 {
+	hx, hy := c.homeCenter()
+	if c.hasRoad() {
+		_, rx, ry := c.roadDist(hx, hy)
+		return [][2]float64{{hx, hy + 0.02}, {rx, ry}}
+	}
+	ex, ey := edgeDir(c.home.Dir)
+	return [][2]float64{{hx, hy + 0.02}, {ex * 0.62, ey * 0.62}, {ex * 1.1, ey * 1.1}}
+}
+
+// offPath moves a building's ground point (x, y) sideways if it would
+// stand on the homestead's path or hide it: a building covers the ground
+// behind it up to about its height.
+// placed are the ground points of the buildings already set down, which a
+// moved building keeps clear of.
+func (c tileCtx) offPath(x, y float64, placed [][2]float64) (float64, float64) {
+	var pts [][2]float64
+	line := c.homePathLine()
+	for i := 0; i+1 < len(line); i++ {
+		a, b := line[i], line[i+1]
+		n := int(math.Hypot(b[0]-a[0], b[1]-a[1])/0.02) + 1
+		for k := range n + 1 {
+			t := float64(k) / float64(n)
+			px, py := a[0]+(b[0]-a[0])*t, a[1]+(b[1]-a[1])*t
+			if nrm, _ := hexNorm(px, py); nrm < 1 {
+				pts = append(pts, [2]float64{px, py})
+			}
+		}
+	}
+	hides := func(x, y float64) bool {
+		for _, pt := range pts {
+			if math.Abs(pt[0]-x) < 0.17 && pt[1] > y-0.4 && pt[1] < y+0.06 {
+				return true
+			}
+		}
+		return false
+	}
+	if !hides(x, y) {
+		return x, y
+	}
+	crowds := func(x, y float64) bool {
+		for _, q := range placed {
+			if math.Abs(x-q[0]) < 0.25 && math.Abs(y-q[1]) < 0.15 {
+				return true
+			}
+		}
+		return false
+	}
+	for r := 0.03; r < 0.4; r += 0.03 {
+		for k := range 8 {
+			a := float64(k) * math.Pi / 4
+			nx, ny := x+math.Cos(a)*r, y+math.Sin(a)*r*0.6
+			if n, _ := hexNorm(nx, ny); n < 0.82 && !hides(nx, ny) && !crowds(nx, ny) {
+				return nx, ny
+			}
+		}
+	}
+	return x, y
 }
 
 // smallField is a croft's patch of rye in a forest clearing, with its
@@ -135,9 +230,11 @@ func homeProps(rng *rand.Rand, c tileCtx, own core.TileType, lift func(x, y floa
 		return nil
 	}
 	var props []prop
+	var placed [][2]float64
 	hx, hy := c.homeCenter()
 	add := func(dx, dy float64, f func(pen)) {
-		x, y := hx+dx, hy+dy
+		x, y := c.offPath(hx+dx, hy+dy, placed)
+		placed = append(placed, [2]float64{x, y})
 		q := lift(x, y)
 		props = append(props, prop{y, func() { f(q) }})
 	}
