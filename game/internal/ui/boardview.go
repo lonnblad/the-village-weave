@@ -18,8 +18,8 @@ import (
 )
 
 const (
-	hexSize   = 100 // circumradius of a tile's top face at zoom 1, in pixels
-	minZoom   = 0.45
+	hexSize   = 100  // circumradius of a tile's top face at zoom 1, in pixels
+	minZoom   = 0.15 // below mapBelow the board is drawn as a map
 	maxZoom   = 1.6
 	panSpeed  = 10 // pixels per frame for keyboard panning
 	startZoom = 0.85

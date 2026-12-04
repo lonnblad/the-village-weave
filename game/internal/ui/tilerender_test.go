@@ -61,10 +61,12 @@ func TestSteppedRenderSizesOnlyScaleDown(t *testing.T) {
 		if got < scale-1e-9 || got > scale*sizeStep+1e-9 {
 			t.Errorf("scale %.3f renders at %.3f, want between it and %.1f× it", scale, got, sizeStep)
 		}
-		seen[got] = true
+		if !tr.mapView(scale) {
+			seen[got] = true
+		}
 	}
 	if len(seen) > 5 {
-		t.Errorf("zooming all the way renders at %d sizes, want few", len(seen))
+		t.Errorf("zooming through the detailed art renders it at %d sizes, want few", len(seen))
 	}
 	if plain := newTileRenderer(hexSize); plain.renderSize(0.93) != 0.93 {
 		t.Error("an unstepped renderer should render at the scale itself")

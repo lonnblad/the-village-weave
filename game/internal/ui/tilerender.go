@@ -37,9 +37,10 @@ type tileArt struct {
 }
 
 type tileKey struct {
-	t     core.TileType
-	seed  uint64
-	links tileLinks
+	t      core.TileType
+	seed   uint64
+	links  tileLinks
+	mapped bool // the map-view art (see tile_map.go)
 }
 
 // tileLinks describes how a tile connects to its neighbors. Directions are
@@ -151,10 +152,6 @@ type tileRenderer struct {
 	start    time.Time // when the current frame began
 	rendered int       // tiles rendered this frame
 	current  float64   // the size tiles were last asked for
-	// plain holds a plain stand-in for each tile type at the current
-	// size, shown until a tile's own art is rendered.
-	plain   map[core.TileType]*tileArt
-	plainAt float64
 	// stepped renders at a few sizes only (see renderSize), so zooming
 	// re-renders tiles less often.
 	stepped bool
@@ -270,9 +267,12 @@ func (tr *tileRenderer) drawWhole(dst *ebiten.Image, t core.TileType, h core.Hex
 // get returns the tile's art for drawing at scale, and the scale it was
 // rendered at; nil when it has none and this frame's renders are used up.
 func (tr *tileRenderer) get(t core.TileType, h core.Hex, links tileLinks, scale float64) (*tileArt, float64) {
-	k := tileKey{t, seedFor(h), links}
+	k := tileKey{t: t, seed: seedFor(h), links: links}
 	want := tr.renderSize(scale)
 	tr.current = want
+	if tr.mapView(scale) {
+		return tr.mapAt(k, h, want), want
+	}
 	if a, ok := tr.sizes[want][k]; ok {
 		a.used = tr.frame
 		return a, want
@@ -292,7 +292,7 @@ func (tr *tileRenderer) get(t core.TileType, h core.Hex, links tileLinks, scale 
 			return best, bestRes
 		}
 		if !tr.canRender(true) {
-			return tr.plainArt(t, want), want
+			return tr.mapAt(k, h, want), want // until its turn
 		}
 	}
 	return tr.renderAt(k, h, links, want), want
@@ -312,8 +312,13 @@ func (tr *tileRenderer) renderSize(scale float64) float64 {
 
 // canRender reports whether this frame may render another tile: within
 // the budget, or past it the first one for a tile with no image at all
-// (fresh), so tiles keep coming in even when each takes long.
+// (fresh), so tiles keep coming in even when each takes long. Only the
+// board's (stepped) renderer keeps to a budget: cards and the menu show a
+// handful of tiles, and always render them.
 func (tr *tileRenderer) canRender(fresh bool) bool {
+	if !tr.stepped {
+		return true
+	}
 	if tr.rendered >= maxRendersPerFrame {
 		return false
 	}
@@ -323,8 +328,12 @@ func (tr *tileRenderer) canRender(fresh bool) bool {
 // prefetch renders a tile near the screen ahead of time, if the frame
 // has budget left. It reports whether there may be budget for more.
 func (tr *tileRenderer) prefetch(t core.TileType, h core.Hex, links tileLinks, scale float64) bool {
-	k := tileKey{t, seedFor(h), links}
+	k := tileKey{t: t, seed: seedFor(h), links: links}
 	want := tr.renderSize(scale)
+	if tr.mapView(scale) {
+		tr.mapAt(k, h, want) // cheap: no budget needed
+		return true
+	}
 	if a, ok := tr.sizes[want][k]; ok {
 		a.used = tr.frame
 		return true
@@ -339,40 +348,34 @@ func (tr *tileRenderer) prefetch(t core.TileType, h core.Hex, links tileLinks, s
 func (tr *tileRenderer) renderAt(k tileKey, h core.Hex, links tileLinks, want float64) *tileArt {
 	tr.rendered++
 	a := tr.render(k.t, k.seed, newTileCtx(h, links), want)
+	tr.store(k, want, a)
+	return a
+}
+
+// mapView reports whether tiles drawn at scale are drawn as a map.
+func (tr *tileRenderer) mapView(scale float64) bool {
+	return tr.stepped && scale < mapBelow*disp.s
+}
+
+// mapAt returns the map-view art of the tile with key k at size want,
+// rendering it if need be: it is cheap.
+func (tr *tileRenderer) mapAt(k tileKey, h core.Hex, want float64) *tileArt {
+	k.mapped = true
+	if a, ok := tr.sizes[want][k]; ok {
+		a.used = tr.frame
+		return a
+	}
+	a := tr.renderMap(k.t, k.seed, newTileCtx(h, k.links), want)
+	tr.store(k, want, a)
+	return a
+}
+
+func (tr *tileRenderer) store(k tileKey, want float64, a *tileArt) {
 	a.used = tr.frame
 	if tr.sizes[want] == nil {
 		tr.sizes[want] = map[tileKey]*tileArt{}
 	}
 	tr.sizes[want][k] = a
-	return a
-}
-
-// plainArt returns a plain stand-in for a tile of type t at size res: its
-// sides and shadow, and its top in the colour of its ground.
-func (tr *tileRenderer) plainArt(t core.TileType, res float64) *tileArt {
-	if tr.plainAt != res {
-		for _, a := range tr.plain {
-			a.base.Deallocate()
-			a.props.Deallocate()
-		}
-		tr.plain, tr.plainAt = map[core.TileType]*tileArt{}, res
-	}
-	if a, ok := tr.plain[t]; ok {
-		return a
-	}
-	r := tr.r * res
-	sy, depth := tileSquash, tileDepth*r
-	pad := int(math.Ceil(tileImagePadd * res))
-	w := int(2*r) + 2*pad
-	h := int(tileHeadroom*r+2*r*sy+depth) + 2*pad
-	cx, cy := float64(w)/2, float64(pad)+tileHeadroom*r+r*sy
-	img := ebiten.NewImage(w, h)
-	drawShadow(img, cx, cy, r, sy, depth, res)
-	drawSides(img, cx, cy, r, sy, depth, styleFor(t).sides)
-	fillPath(img, hexTopPath(cx, cy, r+0.8*res, sy), plainGround(t))
-	a := &tileArt{base: img, props: ebiten.NewImage(1, 1), cx: cx, cy: cy}
-	tr.plain[t] = a
-	return a
 }
 
 // plainGround is the colour a tile's ground mostly has.
@@ -381,7 +384,7 @@ func plainGround(t core.TileType) color.Color {
 	case core.Forest:
 		return moss
 	case core.Grain:
-		return color.RGBA{0xd9, 0xb8, 0x5e, 0xff}
+		return rye
 	case core.Mountain:
 		return heath
 	}
