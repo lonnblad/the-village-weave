@@ -24,6 +24,7 @@ go_library(
         "tile_highland.go",
         "tile_homestead.go",
         "tile_landmarks.go",
+        "tile_map.go",
         "tile_roads.go",
         "tile_town.go",
         "tile_townshape.go",
