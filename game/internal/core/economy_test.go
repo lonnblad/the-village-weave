@@ -115,3 +115,11 @@ func TestAQuarryWorksOnlyItsOwnMountain(t *testing.T) {
 		t.Errorf("the quarry is worked by %v", got)
 	}
 }
+
+func TestEveryCentreAddsAPointPerTile(t *testing.T) {
+	for centres, want := range []int{1, 2, 3, 4, 5} {
+		if got := levelPoints(centres); got != want {
+			t.Errorf("%d centres: %d points per tile, want %d", centres, got, want)
+		}
+	}
+}

@@ -198,16 +198,10 @@ func needs(tiles, centres int) Goods {
 	return g
 }
 
-// levelPoints is what each city tile of a fed settlement scores per round.
-func levelPoints(centres int) int {
-	switch {
-	case centres >= 4:
-		return 3
-	case centres >= 1:
-		return 2
-	}
-	return 1
-}
+// levelPoints is what each city tile of a fed settlement scores per round:
+// one, and one more for every town centre in it, so every centre is worth
+// building.
+func levelPoints(centres int) int { return 1 + centres }
 
 // SettlementEconomy is how one settlement fared in a round.
 type SettlementEconomy struct {
