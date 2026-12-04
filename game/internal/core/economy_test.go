@@ -53,3 +53,9 @@ func TestEqualDistanceSplitsTheYield(t *testing.T) {
 		t.Errorf("points %d", e.Points)
 	}
 }
+
+func TestNeedsGrowWithEveryHouse(t *testing.T) {
+	if got, want := needs(6, 0), (Goods{ResGrain: 6, ResWood: 6, ResStone: 2}); got != want {
+		t.Errorf("a village of 6 needs %v, want %v", got, want)
+	}
+}

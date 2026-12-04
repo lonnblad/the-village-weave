@@ -130,8 +130,7 @@ func (b *Board) yield(h Hex, homes map[Hex]Homestead) Goods {
 
 // needs returns what a settlement of the given size needs each round.
 func needs(tiles, centres int) Goods {
-	half := (tiles + 1) / 2
-	g := Goods{ResGrain: half, ResWood: half}
+	g := Goods{ResGrain: tiles, ResWood: tiles} // a grain and a wood for every house
 	if tiles >= 3 {
 		g[ResStone] = (tiles + 2) / 3
 	}
