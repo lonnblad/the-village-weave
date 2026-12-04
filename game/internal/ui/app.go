@@ -4,6 +4,7 @@ package ui
 
 import (
 	"github.com/hajimehoshi/ebiten/v2"
+	"github.com/hajimehoshi/ebiten/v2/inpututil"
 
 	"github.com/lonnblad/the-village-weave/game/internal/core"
 )
@@ -51,6 +52,9 @@ func NewApp() (*App, error) {
 }
 
 func (a *App) Update() error {
+	if inpututil.IsKeyJustPressed(ebiten.KeyF11) {
+		ebiten.SetFullscreen(!ebiten.IsFullscreen())
+	}
 	if a.shots.update() {
 		return nil // the click was for the camera button, not the scene
 	}

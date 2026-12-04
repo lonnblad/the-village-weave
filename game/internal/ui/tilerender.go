@@ -142,25 +142,42 @@ func (c tileCtx) connections() int {
 // size it appears on screen, so it stays sharp at every zoom: when the zoom
 // changes, tiles are rendered again at the new size, a few per frame, and
 // until a tile's turn comes its nearest cached size is scaled to fit.
-// Sizes and tiles that haven't been drawn for a while are dropped.
+// Sizes and tiles that haven't been drawn for a while are dropped; tiles
+// at the size in use are kept longer, so panning back to them is free.
 type tileRenderer struct {
 	r        float64 // tile radius at scale 1, in pixels
 	sizes    map[float64]map[tileKey]*tileArt
 	frame    int
 	start    time.Time // when the current frame began
 	rendered int       // tiles rendered this frame
+	current  float64   // the size tiles were last asked for
+	// plain holds a plain stand-in for each tile type at the current
+	// size, shown until a tile's own art is rendered.
+	plain   map[core.TileType]*tileArt
+	plainAt float64
+	// stepped renders at a few sizes only (see renderSize), so zooming
+	// re-renders tiles less often.
+	stepped bool
 }
 
 const (
-	// renderBudget is how long a frame may spend re-rendering tiles that
-	// already have an image at another size.
-	renderBudget = 6 * time.Millisecond
+	// renderBudget is how long a frame may spend rendering tiles. A tile
+	// with no image at all gets one each frame even past it; others show
+	// another size, or a plain stand-in, until their turn.
+	renderBudget = 8 * time.Millisecond
 	// maxRendersPerFrame caps how many tile images are rendered in one
 	// frame: a loaded game shows hundreds of tiles at once, and rendering
 	// them all in its first frame takes gigabytes of GPU memory.
 	maxRendersPerFrame = 8
-	// keepFrames is how long an unused tile image is kept.
-	keepFrames = 90
+	// keepFrames is how long an unused tile image is kept, and
+	// keepCurrentFrames how long one at the size in use is.
+	keepFrames        = 10 * 60
+	keepCurrentFrames = 60 * 60
+	// sizeStep is how much bigger each size a stepped renderer renders at
+	// is than the one below it, and stepAnchor (times the display scale)
+	// one of those sizes: the board's starting zoom, so it starts crisp.
+	sizeStep   = 1.4
+	stepAnchor = startZoom
 	// maxTileRadius caps the rendered tile size, to bound memory on very
 	// large screens; beyond it tiles are scaled up.
 	maxTileRadius = 300
@@ -168,6 +185,14 @@ const (
 
 func newTileRenderer(r float64) *tileRenderer {
 	return &tileRenderer{r: r, sizes: map[float64]map[tileKey]*tileArt{}}
+}
+
+// newSteppedTileRenderer returns a renderer for a view that zooms: it
+// renders at a few sizes and scales them down to fit.
+func newSteppedTileRenderer(r float64) *tileRenderer {
+	tr := newTileRenderer(r)
+	tr.stepped = true
+	return tr
 }
 
 // newFrame starts a frame: it resets the render budget and drops images
@@ -178,7 +203,11 @@ func (tr *tileRenderer) newFrame() {
 	tr.rendered = 0
 	for res, arts := range tr.sizes {
 		for k, a := range arts {
-			if tr.frame-a.used > keepFrames {
+			keep := keepFrames
+			if res == tr.current {
+				keep = keepCurrentFrames
+			}
+			if tr.frame-a.used > keep {
 				a.base.Deallocate()
 				a.props.Deallocate()
 				delete(arts, k)
@@ -242,15 +271,15 @@ func (tr *tileRenderer) drawWhole(dst *ebiten.Image, t core.TileType, h core.Hex
 // rendered at; nil when it has none and this frame's renders are used up.
 func (tr *tileRenderer) get(t core.TileType, h core.Hex, links tileLinks, scale float64) (*tileArt, float64) {
 	k := tileKey{t, seedFor(h), links}
-	want := math.Min(scale, maxTileRadius/tr.r)
+	want := tr.renderSize(scale)
+	tr.current = want
 	if a, ok := tr.sizes[want][k]; ok {
 		a.used = tr.frame
 		return a, want
 	}
 	// Use another size if the budget for this frame is spent, preferring
-	// the closest one.
-	spent := tr.rendered >= maxRendersPerFrame
-	if spent || time.Since(tr.start) > renderBudget {
+	// the closest one, or else the plain stand-in.
+	if !tr.canRender(false) {
 		best, bestRes := (*tileArt)(nil), 0.0
 		for res, arts := range tr.sizes {
 			a, ok := arts[k]
@@ -262,18 +291,101 @@ func (tr *tileRenderer) get(t core.TileType, h core.Hex, links tileLinks, scale 
 			best.used = tr.frame
 			return best, bestRes
 		}
-		if spent {
-			return nil, 0
+		if !tr.canRender(true) {
+			return tr.plainArt(t, want), want
 		}
 	}
+	return tr.renderAt(k, h, links, want), want
+}
+
+// renderSize returns the size to render a tile drawn at scale at: the
+// scale itself, or for a stepped renderer the smallest step at least as
+// big, so the image is only ever scaled down. Capped at maxTileRadius.
+func (tr *tileRenderer) renderSize(scale float64) float64 {
+	if tr.stepped {
+		anchor := stepAnchor * disp.s
+		k := math.Ceil(math.Log(scale/anchor)/math.Log(sizeStep) - 1e-9)
+		scale = anchor * math.Pow(sizeStep, k)
+	}
+	return math.Min(scale, maxTileRadius/tr.r)
+}
+
+// canRender reports whether this frame may render another tile: within
+// the budget, or past it the first one for a tile with no image at all
+// (fresh), so tiles keep coming in even when each takes long.
+func (tr *tileRenderer) canRender(fresh bool) bool {
+	if tr.rendered >= maxRendersPerFrame {
+		return false
+	}
+	return time.Since(tr.start) < renderBudget || (fresh && tr.rendered == 0)
+}
+
+// prefetch renders a tile near the screen ahead of time, if the frame
+// has budget left. It reports whether there may be budget for more.
+func (tr *tileRenderer) prefetch(t core.TileType, h core.Hex, links tileLinks, scale float64) bool {
+	k := tileKey{t, seedFor(h), links}
+	want := tr.renderSize(scale)
+	if a, ok := tr.sizes[want][k]; ok {
+		a.used = tr.frame
+		return true
+	}
+	if !tr.canRender(false) {
+		return false
+	}
+	tr.renderAt(k, h, links, want)
+	return true
+}
+
+func (tr *tileRenderer) renderAt(k tileKey, h core.Hex, links tileLinks, want float64) *tileArt {
 	tr.rendered++
-	a := tr.render(t, k.seed, newTileCtx(h, links), want)
+	a := tr.render(k.t, k.seed, newTileCtx(h, links), want)
 	a.used = tr.frame
 	if tr.sizes[want] == nil {
 		tr.sizes[want] = map[tileKey]*tileArt{}
 	}
 	tr.sizes[want][k] = a
-	return a, want
+	return a
+}
+
+// plainArt returns a plain stand-in for a tile of type t at size res: its
+// sides and shadow, and its top in the colour of its ground.
+func (tr *tileRenderer) plainArt(t core.TileType, res float64) *tileArt {
+	if tr.plainAt != res {
+		for _, a := range tr.plain {
+			a.base.Deallocate()
+			a.props.Deallocate()
+		}
+		tr.plain, tr.plainAt = map[core.TileType]*tileArt{}, res
+	}
+	if a, ok := tr.plain[t]; ok {
+		return a
+	}
+	r := tr.r * res
+	sy, depth := tileSquash, tileDepth*r
+	pad := int(math.Ceil(tileImagePadd * res))
+	w := int(2*r) + 2*pad
+	h := int(tileHeadroom*r+2*r*sy+depth) + 2*pad
+	cx, cy := float64(w)/2, float64(pad)+tileHeadroom*r+r*sy
+	img := ebiten.NewImage(w, h)
+	drawShadow(img, cx, cy, r, sy, depth, res)
+	drawSides(img, cx, cy, r, sy, depth, styleFor(t).sides)
+	fillPath(img, hexTopPath(cx, cy, r+0.8*res, sy), plainGround(t))
+	a := &tileArt{base: img, props: ebiten.NewImage(1, 1), cx: cx, cy: cy}
+	tr.plain[t] = a
+	return a
+}
+
+// plainGround is the colour a tile's ground mostly has.
+func plainGround(t core.TileType) color.Color {
+	switch t {
+	case core.Forest:
+		return moss
+	case core.Grain:
+		return color.RGBA{0xd9, 0xb8, 0x5e, 0xff}
+	case core.Mountain:
+		return heath
+	}
+	return meadow
 }
 
 // tileStyle describes how to paint one tile type.
