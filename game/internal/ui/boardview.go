@@ -93,7 +93,7 @@ func newBoardView(f *fonts, g *core.Game) *boardView {
 		hand:  newHandView(f, g.Hand()),
 		zoom:  startZoom,
 		open:  g.OpenSpots(),
-		econ:  g.Board().Economy(),
+		econ:  g.Economy(),
 	}
 }
 
