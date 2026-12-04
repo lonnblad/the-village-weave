@@ -60,6 +60,7 @@ type boardView struct {
 	replay *replay
 
 	zoom, panX, panY float64
+	rot              int // how far the board is turned (see turn.go)
 	dragging         bool
 	dragX, dragY     int
 
@@ -72,6 +73,7 @@ type boardView struct {
 
 	// The board with the selected card placed at the hovered free spot.
 	preview    *core.Board
+	previewSet bool // preview, previewAt and previewFor are up to date
 	previewAt  core.Hex
 	previewFor core.TileType
 	playErr    error // why the selected card can't go at the hovered spot
@@ -104,7 +106,7 @@ func newBoardView(f *fonts, g *core.Game) *boardView {
 // big board (as a map) and close up on a small one. It never zooms in
 // past the starting zoom.
 func (v *boardView) fitBoard() {
-	unit := hexLayout{size: 1, sy: tileSquash}
+	unit := hexLayout{size: 1, sy: tileSquash, rot: v.rot}
 	x0, y0, x1, y1 := math.Inf(1), math.Inf(1), math.Inf(-1), math.Inf(-1)
 	for _, pt := range v.game.Board().Tiles() {
 		x, y := unit.center(pt.Hex)
@@ -130,7 +132,7 @@ func (v *boardView) fitBoard() {
 func (v *boardView) changed() {
 	v.open = v.game.OpenSpots()
 	v.econ = v.game.Economy()
-	v.preview, v.previewEcon = nil, nil
+	v.preview, v.previewEcon, v.previewSet = nil, nil, false
 	v.upgradableOK = false
 }
 
@@ -229,6 +231,7 @@ func (v *boardView) layout() hexLayout {
 		sy:      tileSquash,
 		originX: float64(disp.pw)/2 + v.panX,
 		originY: float64(disp.ph)/2 - dp(55) + v.panY,
+		rot:     v.rot,
 	}
 }
 
@@ -261,10 +264,13 @@ func (v *boardView) Update() (sceneID, error) {
 	if v.toastLeft > 0 {
 		v.toastLeft--
 	}
+	if v.updateTurn() {
+		return stay, nil
+	}
 	if v.replay != nil {
 		took := v.updateReplay()
 		v.updateCamera()
-		v.preview, v.previewEcon = nil, nil
+		v.preview, v.previewEcon, v.previewSet = nil, nil, false
 		v.hoverKind = hoverNone
 		if !took && !v.dragging {
 			v.hovered = v.layout().hexAt(boardCursor())
@@ -279,12 +285,15 @@ func (v *boardView) Update() (sceneID, error) {
 		v.endRound()
 		return stay, nil
 	}
+	if v.updateUndo() {
+		return stay, nil
+	}
 
 	v.hand.Update()
 	v.updateCamera()
 
 	v.hoverKind = hoverNone
-	if !v.hand.contains(cursor()) && !cursor().In(endRoundButton()) && !cursor().In(menuButton()) && !v.dragging {
+	if !v.hand.contains(cursor()) && !v.overButtons() && !v.dragging {
 		v.hovered = v.layout().hexAt(boardCursor())
 		switch {
 		case v.boardHas(v.hovered):
@@ -315,18 +324,23 @@ func (v *boardView) Update() (sceneID, error) {
 				return stay, nil
 			}
 		}
-		if v.preview == nil || v.previewAt != v.hovered || v.previewFor != t {
-			v.preview = v.game.PreviewBoard(v.hovered, t)
-			v.previewAt, v.previewFor = v.hovered, t
+		if v.previewAt != v.hovered || v.previewFor != t || !v.previewSet {
+			v.previewAt, v.previewFor, v.previewSet = v.hovered, t, true
 			v.playErr = v.game.CanPlay(v.hovered, t)
-			v.previewEcon = nil
+			v.preview, v.previewEcon = nil, nil
+			// Show the change only if the card can make it: it may just
+			// lack the goods, or a settlement may need feeding first, but
+			// a city never stands on a mountain.
+			if v.playErr == nil || errors.Is(v.playErr, core.ErrCantAfford) || errors.Is(v.playErr, core.ErrNotFed) {
+				v.preview = v.game.PreviewBoard(v.hovered, t)
+			}
 			if v.playErr == nil {
 				e, store := v.game.Preview(v.hovered, t)
 				v.previewEcon, v.previewStore = &e, store
 			}
 		}
 	} else {
-		v.preview, v.previewEcon = nil, nil
+		v.preview, v.previewEcon, v.previewSet = nil, nil, false
 	}
 	return stay, nil
 }
@@ -431,11 +445,14 @@ func (v *boardView) Draw(screen *ebiten.Image) {
 		cx, cy := l.center(pt.Hex)
 		switch {
 		case tileOnScreen(cx, cy, l.size):
-			visible = append(visible, shown{pt, cx, cy, linksFor(board, facts, pt.Hex)})
+			visible = append(visible, shown{pt, cx, cy, linksFor(board, facts, pt.Hex).rotated(v.rot)})
 		case tileNearScreen(cx, cy):
 			near = append(near, pt)
 		}
 	}
+	// Back to front as they stand on screen, which the board's own order
+	// is only while it isn't turned.
+	slices.SortStableFunc(visible, func(a, b shown) int { return cmp.Or(cmp.Compare(a.cy, b.cy), cmp.Compare(a.cx, b.cx)) })
 	for _, layer := range []tileLayer{layerBase, layerProps} {
 		for _, s := range visible {
 			alpha := 1.0
@@ -456,7 +473,7 @@ func (v *boardView) Draw(screen *ebiten.Image) {
 		}
 		slices.SortFunc(near, func(a, b core.PlacedTile) int { return cmp.Compare(dist(a.Hex), dist(b.Hex)) })
 		for _, pt := range near {
-			if !v.tiles.prefetch(pt.Type, pt.Hex, linksFor(board, facts, pt.Hex), v.scale()) {
+			if !v.tiles.prefetch(pt.Type, pt.Hex, linksFor(board, facts, pt.Hex).rotated(v.rot), v.scale()) {
 				break
 			}
 		}
@@ -509,7 +526,7 @@ func (v *boardView) Draw(screen *ebiten.Image) {
 		at, _ := v.game.Board().At(v.hovered)
 		land := landName(at)
 		label, detail = "Build the town over this "+land, "Costs "+core.Cost(core.City).String()
-		if home, ok := v.game.Board().Homesteads()[v.hovered]; ok {
+		if home, ok := workAt(v.game.Board(), v.hovered); ok {
 			detail += "  ·  the " + strings.ToLower(home.Trade.String()) + " here goes"
 		}
 		if v.playErr != nil {
@@ -517,11 +534,11 @@ func (v *boardView) Draw(screen *ebiten.Image) {
 		}
 	}
 
-	help := "Pick a card (1–5), then a spot, a tile to upgrade, or land for a city  ·  Enter: end round  ·  Right-drag, WASD, scroll: view  ·  Esc: menu"
+	help := "Pick a card (1–5), then where to play it  ·  Enter: end round  ·  Ctrl+Z: undo  ·  Right-drag, WASD, scroll, Q/E: view"
 	if v.replay != nil {
-		help = "Replay  ·  Space: pause  ·  +/−: speed  ·  Enter: take over  ·  Right-drag, WASD, scroll: view  ·  Esc: menu"
+		help = "Replay  ·  Space: pause  ·  +/−: speed  ·  Enter: take over  ·  Right-drag, WASD, scroll, Q/E: view"
 	}
-	drawCentered(screen, help, v.fonts.small, float64(menuButton().Min.X-10)/2, 22, colorText) // left of the Menu button
+	drawCentered(screen, help, v.fonts.small, float64(turnButton(0).Min.X-10)/2, 22, colorText) // left of the buttons
 	if label != "" {
 		v.drawLabel(screen, label, detail, disp.w/2, 70)
 	}
@@ -533,7 +550,9 @@ func (v *boardView) Draw(screen *ebiten.Image) {
 		v.drawReplay(screen)
 	} else {
 		v.drawEndRound(screen)
+		v.drawUndo(screen)
 	}
+	v.drawTurnButtons(screen)
 	v.hand.Draw(screen, v.game.Store())
 	drawMenuButton(screen, v.fonts)
 	if v.pause.open {
@@ -661,7 +680,7 @@ func (v *boardView) groupLabel(b *core.Board, h core.Hex, group []core.Hex) (lab
 	}
 	t, _ := b.At(h)
 	label = fmt.Sprintf("%s  ·  %s", t, plural(len(group), "tile"))
-	if home, ok := b.Homesteads()[h]; ok {
+	if home, ok := workAt(b, h); ok {
 		label += "  ·  " + home.Trade.String()
 	}
 	var y core.Goods

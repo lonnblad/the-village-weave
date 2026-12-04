@@ -83,3 +83,50 @@ func TestALoadedBoardFitsTheScreen(t *testing.T) {
 		}
 	}
 }
+
+func TestATurnedBoardStillFindsItsHexes(t *testing.T) {
+	for rot := range 6 {
+		l := hexLayout{size: 40, sy: 0.75, originX: 300, originY: 200, rot: rot}
+		for q := -3; q <= 3; q++ {
+			for r := -3; r <= 3; r++ {
+				h := core.Hex{Q: q, R: r}
+				if got := l.hexAt(l.center(h)); got != h {
+					t.Errorf("rot %d: hexAt(center(%v)) = %v", rot, h, got)
+				}
+			}
+		}
+		// A sixth of a turn counter-clockwise takes east to north-east.
+		east := rotateHex(core.Hex{Q: 1}, rot)
+		if want := (core.Hex{}).Neighbors()[rot]; east != want {
+			t.Errorf("rot %d turns east to %v, want %v", rot, east, want)
+		}
+	}
+}
+
+func TestTurningKeepsTheMiddleOfTheScreen(t *testing.T) {
+	g := core.New()
+	v := newBoardView(nil, g)
+	v.panX, v.panY = 130, -70
+	mid := func() core.Hex { return v.layout().hexAt(float64(disp.pw)/2, float64(disp.ph)/2) }
+	before := mid()
+	for _, k := range []int{1, 1, -1, 4, -5} {
+		v.turn(k)
+		if got := mid(); got != before {
+			t.Fatalf("after turning %d (to %d) the middle shows %v, want %v", k, v.rot, got, before)
+		}
+	}
+	v.turn(-v.rot)
+	if v.rot != 0 {
+		t.Errorf("back to north leaves rot %d", v.rot)
+	}
+}
+
+func TestTurnedLinksFaceTheirNeighbors(t *testing.T) {
+	var l tileLinks
+	l.near[core.East] = core.Forest
+	l.home.Dir = core.West
+	r := l.rotated(1)
+	if r.near[core.NorthEast] != core.Forest || r.near[core.East] != 0 || r.home.Dir != core.SouthWest || r.rot != 1 {
+		t.Errorf("turned links: near %v, home dir %d, rot %d", r.near, r.home.Dir, r.rot)
+	}
+}

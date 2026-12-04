@@ -97,6 +97,13 @@ func one(r Resource, n int) Goods {
 	return g
 }
 
+func btoi(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}
+
 // HelpersPerHomestead is how many more tiles of its own kind a croft (or
 // the windmill or kiln it became) works besides its own. A quarry works
 // only its own mountain.
@@ -135,8 +142,11 @@ func (b *Board) workedBy(homes map[Hex]Homestead) map[Hex]Hex {
 				free = append(free, c)
 			}
 		}
+		// A windmill or kiln on the land keeps its croft first, so it
+		// isn't left idle when nearer land is laid later.
 		slices.SortFunc(free, func(x, y Hex) int {
-			return cmp.Or(cmp.Compare(h.Distance(x), h.Distance(y)), cmp.Compare(b.order[x], b.order[y]))
+			return cmp.Or(-cmp.Compare(btoi(b.upgraded[x]), btoi(b.upgraded[y])),
+				cmp.Compare(h.Distance(x), h.Distance(y)), cmp.Compare(b.order[x], b.order[y]))
 		})
 		for _, c := range free[:min(len(free), HelpersPerHomestead)] {
 			out[c] = h
@@ -148,13 +158,14 @@ func (b *Board) workedBy(homes map[Hex]Homestead) map[Hex]Hex {
 // yield returns what the land tile at h produces each round. Only worked
 // land yields: a homestead's own tile 2, and the tiles it also works 1
 // (forests one more, as wood both builds and keeps the houses). A windmill
-// grinds its grain to flour and a charcoal kiln burns its wood to charcoal.
+// grinds its grain to flour and a charcoal kiln burns its wood to charcoal:
+// on the croft's land, or (in games under the old rules) on its own tile.
 func (b *Board) yield(h Hex, homes map[Hex]Homestead, worked map[Hex]Hex) Goods {
 	t, ok := b.tiles[h]
 	if !ok {
 		return Goods{}
 	}
-	home, isHome := homes[h]
+	_, isHome := homes[h]
 	_, isWorked := worked[h]
 	n := 0
 	switch {
@@ -165,11 +176,13 @@ func (b *Board) yield(h Hex, homes map[Hex]Homestead, worked map[Hex]Hex) Goods 
 	default:
 		return Goods{}
 	}
-	switch home.Trade {
-	case Windmill:
-		return one(ResFlour, 3)
-	case CharcoalKiln:
-		return one(ResCharcoal, 3)
+	if b.upgraded[h] {
+		switch t {
+		case Grain:
+			return one(ResFlour, 3)
+		case Forest:
+			return one(ResCharcoal, 3)
+		}
 	}
 	switch t {
 	case Grain:
