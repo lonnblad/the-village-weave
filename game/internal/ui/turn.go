@@ -10,17 +10,16 @@ import (
 )
 
 // Turning the board and undoing: Q and E (or the arrow buttons left of the
-// Menu button) turn the board a sixth of a turn, and the compass between
-// them, which points to where north is, turns it back. Ctrl+Z, or the Undo
-// button above End round, takes back the last card played this round.
+// Menu button) turn the board a sixth of a turn. Ctrl+Z, or the Undo button
+// above End round, takes back the last card played this round.
 
 const turnButtonW, turnGap = 40, 6
 
-// turnButton returns button i (0: left, 1: back to north, 2: right), in
-// design units.
+// turnButton returns button i (0: turn left, 1: turn right), in design
+// units.
 func turnButton(i int) image.Rectangle {
 	m := menuButton()
-	x := m.Min.X - 10 - 3*turnButtonW - 2*turnGap + i*(turnButtonW+turnGap)
+	x := m.Min.X - 10 - 2*turnButtonW - turnGap + i*(turnButtonW+turnGap)
 	return image.Rect(x, m.Min.Y, x+turnButtonW, m.Max.Y)
 }
 
@@ -35,7 +34,7 @@ func undoButton() image.Rectangle {
 // so it isn't pointing at the board.
 func (v *boardView) overButtons() bool {
 	c := cursor()
-	if c.In(endRoundButton()) || c.In(menuButton()) || c.In(turnButton(0)) || c.In(turnButton(1)) || c.In(turnButton(2)) {
+	if c.In(endRoundButton()) || c.In(menuButton()) || c.In(turnButton(0)) || c.In(turnButton(1)) {
 		return true
 	}
 	return v.replay == nil && c.In(undoButton())
@@ -48,10 +47,8 @@ func (v *boardView) updateTurn() bool {
 	switch {
 	case inpututil.IsKeyJustPressed(ebiten.KeyQ), click && cursor().In(turnButton(0)):
 		v.turn(1)
-	case inpututil.IsKeyJustPressed(ebiten.KeyE), click && cursor().In(turnButton(2)):
+	case inpututil.IsKeyJustPressed(ebiten.KeyE), click && cursor().In(turnButton(1)):
 		v.turn(-1)
-	case click && cursor().In(turnButton(1)):
-		v.turn(-v.rot)
 	default:
 		return false
 	}
@@ -95,7 +92,7 @@ func (v *boardView) updateUndo() bool {
 }
 
 func (v *boardView) drawTurnButtons(screen *ebiten.Image) {
-	for i := range 3 {
+	for i, dir := range []float64{1, -1} {
 		r := turnButton(i)
 		x, y, w, h := rectF(r)
 		fill := colorButton
@@ -104,15 +101,7 @@ func (v *boardView) drawTurnButtons(screen *ebiten.Image) {
 		}
 		fillRect(screen, x, y, w, h, fill)
 		strokeRect(screen, x, y, w, h, 2, colorButtonEdge)
-		cx, cy := dp(x+w/2), dp(y+h/2)
-		switch i {
-		case 0:
-			turnArrow(screen, cx, cy, 1)
-		case 2:
-			turnArrow(screen, cx, cy, -1)
-		case 1:
-			compass(screen, cx, cy, float64(v.rot)*math.Pi/3)
-		}
+		turnArrow(screen, dp(x+w/2), dp(y+h/2), dir)
 	}
 }
 
@@ -141,27 +130,6 @@ func turnArrow(dst *ebiten.Image, cx, cy, dir float64) {
 	head.LineTo(float32(ex-nx*s*0.9), float32(ey-ny*s*0.9))
 	head.Close()
 	fillPath(dst, &head, colorText)
-}
-
-// compass draws a needle at (cx, cy), in pixels, pointing to where north
-// (the top of the board unturned) is: a turned counter-clockwise by a.
-func compass(dst *ebiten.Image, cx, cy, a float64) {
-	r := dp(11)
-	// Up, turned counter-clockwise on screen.
-	ux, uy := -math.Sin(a), -math.Cos(a)
-	nx, ny := -uy, ux
-	w := dp(4)
-	var north, south vector.Path
-	north.MoveTo(float32(cx+ux*r), float32(cy+uy*r))
-	north.LineTo(float32(cx+nx*w), float32(cy+ny*w))
-	north.LineTo(float32(cx-nx*w), float32(cy-ny*w))
-	north.Close()
-	south.MoveTo(float32(cx-ux*r), float32(cy-uy*r))
-	south.LineTo(float32(cx+nx*w), float32(cy+ny*w))
-	south.LineTo(float32(cx-nx*w), float32(cy-ny*w))
-	south.Close()
-	fillPath(dst, &south, colorButtonEdge)
-	fillPath(dst, &north, faluRed)
 }
 
 func (v *boardView) drawUndo(screen *ebiten.Image) {
