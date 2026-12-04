@@ -73,8 +73,11 @@ func (a *App) Update() error {
 			g = core.New()
 		}
 		v := newBoardView(a.fonts, g)
-		if a.replay {
+		switch {
+		case a.replay:
 			v.startReplay(g)
+		case a.start != nil:
+			v.fitBoard() // a loaded game
 		}
 		a.start, a.replay = nil, false
 		a.current = v

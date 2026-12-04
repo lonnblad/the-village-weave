@@ -58,3 +58,28 @@ func TestInsideHex(t *testing.T) {
 		}
 	}
 }
+
+func TestALoadedBoardFitsTheScreen(t *testing.T) {
+	g := core.New()
+	g.Board().Place(core.Hex{}, core.City)
+	v := newBoardView(nil, g)
+	v.fitBoard()
+	if v.zoom != startZoom {
+		t.Errorf("a small board loads at zoom %v, want the starting zoom %v", v.zoom, startZoom)
+	}
+	// A long row of tiles going east: too wide to fit at the start zoom.
+	for q := 1; q <= 30; q++ {
+		g.Board().Place(core.Hex{Q: q}, core.Forest)
+	}
+	v.fitBoard()
+	if v.zoom >= startZoom || v.zoom < minZoom {
+		t.Fatalf("a 31-tile row loads at zoom %v", v.zoom)
+	}
+	l := v.layout()
+	for _, h := range []core.Hex{{}, {Q: 30}} {
+		x, y := l.center(h)
+		if x < 0 || x > float64(disp.pw) || y < 0 || y > float64(disp.ph) {
+			t.Errorf("tile %v is at (%.0f, %.0f), off screen", h, x, y)
+		}
+	}
+}

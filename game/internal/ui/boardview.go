@@ -99,6 +99,33 @@ func newBoardView(f *fonts, g *core.Game) *boardView {
 	}
 }
 
+// fitBoard zooms and pans so the whole board fits on screen, between the
+// round panel and the hand: a loaded game starts with an overview of a
+// big board (as a map) and close up on a small one. It never zooms in
+// past the starting zoom.
+func (v *boardView) fitBoard() {
+	unit := hexLayout{size: 1, sy: tileSquash}
+	x0, y0, x1, y1 := math.Inf(1), math.Inf(1), math.Inf(-1), math.Inf(-1)
+	for _, pt := range v.game.Board().Tiles() {
+		x, y := unit.center(pt.Hex)
+		x0, x1 = math.Min(x0, x-sqrt3/2), math.Max(x1, x+sqrt3/2)
+		// The top face, with some room for roofs and trees above it and
+		// the tile's side below.
+		y0, y1 = math.Min(y0, y-tileSquash-0.6), math.Max(y1, y+tileSquash+tileDepth)
+	}
+	if math.IsInf(x0, 1) {
+		return
+	}
+	// Where the board may go, in design units.
+	left, top := 20.0, 80.0
+	right, bottom := disp.w-20, disp.h-cardMargin-cardH*0.6
+	v.zoom = math.Max(minZoom, math.Min(startZoom, math.Min(
+		(right-left)/((x1-x0)*hexSize), (bottom-top)/((y1-y0)*hexSize))))
+	size := hexSize * v.scale()
+	v.panX = dp((left+right)/2) - (x0+x1)/2*size - float64(disp.pw)/2
+	v.panY = dp((top+bottom)/2) - (y0+y1)/2*size - float64(disp.ph)/2 + dp(55)
+}
+
 // changed brings the view up to date after the game has moved on.
 func (v *boardView) changed() {
 	v.open = v.game.OpenSpots()
