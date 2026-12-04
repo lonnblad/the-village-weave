@@ -9,6 +9,7 @@ top-level directory; only what a binary actually imports ends up in it.
 
 - `game/` – the game client
   - `cmd/game` – entry point; opens the window
+  - `cmd/playtest` – a bot plays the game headless, to test the rules over a long game
   - `internal/ui` – Ebitengine front end: menu and board screens, tile art (input → commands, draws state)
   - `internal/core` – pure game rules and state (hex grid, tiles, board); no rendering imports
 
@@ -34,6 +35,7 @@ product (enforced by Go and by the Bazel visibility Gazelle generates), so a
 
 ```bash
 bazelisk run //game/cmd/game                  # run the game
+bazelisk run //game/cmd/playtest -- -seed 2 -rounds 100 -save saves  # bot playtest, saved to load or replay
 bazelisk test //...                           # run all tests
 bazelisk build --config=wasm //game/cmd/game  # WebAssembly build
 bazelisk run //:gazelle                       # regenerate BUILD files after adding packages/imports
