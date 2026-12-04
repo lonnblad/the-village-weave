@@ -8,7 +8,8 @@ import (
 	"github.com/lonnblad/the-village-weave/game/internal/core"
 )
 
-// Logical screen size; Ebitengine scales it to the window.
+// Design screen size: the window's starting size, and the size menus and
+// cards are laid out for (see display).
 const (
 	ScreenWidth  = 1280
 	ScreenHeight = 800
@@ -64,10 +65,16 @@ func (a *App) Update() error {
 }
 
 func (a *App) Draw(screen *ebiten.Image) {
+	a.fonts.setScale(disp.s)
 	screen.Fill(colorBackground)
 	a.current.Draw(screen)
 	a.shots.capture(screen)
 	a.shots.drawOverlay(screen, a.fonts)
 }
 
-func (a *App) Layout(int, int) (int, int) { return ScreenWidth, ScreenHeight }
+// Layout draws at the window's real pixel size (see display).
+func (a *App) Layout(outW, outH int) (int, int) {
+	pw, ph := disp.resize(outW, outH)
+	a.fonts.setScale(disp.s)
+	return pw, ph
+}

@@ -5,6 +5,7 @@ go_library(
     srcs = [
         "app.go",
         "boardview.go",
+        "display.go",
         "draw.go",
         "fonts.go",
         "hand.go",
@@ -36,6 +37,7 @@ go_library(
 go_test(
     name = "ui_test",
     srcs = [
+        "display_test.go",
         "hexlayout_test.go",
         "screenshot_test.go",
         "tile_highland_test.go",

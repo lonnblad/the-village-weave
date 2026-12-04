@@ -6,7 +6,6 @@ import (
 
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
-	"github.com/hajimehoshi/ebiten/v2/vector"
 
 	"github.com/lonnblad/the-village-weave/game/internal/core"
 )
@@ -55,8 +54,8 @@ func (hv *handView) toggle(i int) {
 // cardRect returns card i's rectangle, lifted when selected.
 func (hv *handView) cardRect(i int) image.Rectangle {
 	total := len(hv.cards)*cardW + (len(hv.cards)-1)*cardGap
-	x := (ScreenWidth-total)/2 + i*(cardW+cardGap)
-	y := ScreenHeight - cardMargin - cardH
+	x := (int(disp.w)-total)/2 + i*(cardW+cardGap)
+	y := int(disp.h) - cardMargin - cardH
 	if i == hv.selected {
 		y -= cardRaise
 	}
@@ -81,10 +80,10 @@ func (hv *handView) Update() {
 		}
 	}
 
-	cursor := image.Pt(ebiten.CursorPosition())
+	cur := cursor()
 	hv.hovered = -1
 	for i := range hv.cards {
-		if cursor.In(hv.cardRect(i)) {
+		if cur.In(hv.cardRect(i)) {
 			hv.hovered = i
 		}
 	}
@@ -94,12 +93,12 @@ func (hv *handView) Update() {
 }
 
 func (hv *handView) Draw(screen *ebiten.Image) {
+	hv.art.newFrame()
 	for i, t := range hv.cards {
 		r := hv.cardRect(i)
-		x, y := float32(r.Min.X), float32(r.Min.Y)
-		w, h := float32(r.Dx()), float32(r.Dy())
+		x, y, w, h := rectF(r)
 
-		vector.FillRect(screen, x+4, y+6, w, h, tileShade, true) // drop shadow
+		fillRect(screen, x+4, y+6, w, h, tileShade) // drop shadow
 		fill := colorButton
 		switch {
 		case i == hv.selected:
@@ -107,16 +106,16 @@ func (hv *handView) Draw(screen *ebiten.Image) {
 		case i == hv.hovered:
 			fill = colorBackground
 		}
-		vector.FillRect(screen, x, y, w, h, fill, true)
-		edge, width := colorButtonEdge, float32(2)
+		fillRect(screen, x, y, w, h, fill)
+		edge, width := colorButtonEdge, 2.0
 		if i == hv.selected {
 			edge, width = colorCardSelected, 4
 		}
-		vector.StrokeRect(screen, x, y, w, h, width, edge, true)
+		strokeRect(screen, x, y, w, h, width, edge)
 
-		cx := float64(r.Min.X + r.Dx()/2)
-		hv.art.drawWhole(screen, t, core.Hex{Q: i, R: 50}, cx, float64(r.Min.Y)+76)
-		drawCentered(screen, t.String(), hv.fonts.small, cx, float64(r.Max.Y)-18, colorText)
-		drawCentered(screen, fmt.Sprint(i+1), hv.fonts.small, float64(r.Min.X)+14, float64(r.Min.Y)+14, colorTextMuted)
+		cx := x + w/2
+		hv.art.drawWhole(screen, t, core.Hex{Q: i, R: 50}, dp(cx), dp(y+76), disp.s)
+		drawCentered(screen, t.String(), hv.fonts.small, cx, y+h-18, colorText)
+		drawCentered(screen, fmt.Sprint(i+1), hv.fonts.small, x+14, y+14, colorTextMuted)
 	}
 }

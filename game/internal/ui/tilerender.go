@@ -6,6 +6,7 @@ import (
 	"math"
 	"math/rand/v2"
 	"slices"
+	"time"
 
 	"github.com/hajimehoshi/ebiten/v2"
 
@@ -32,6 +33,7 @@ type tileArt struct {
 	base   *ebiten.Image
 	props  *ebiten.Image
 	cx, cy float64
+	used   int // the last frame it was drawn in
 }
 
 type tileKey struct {
@@ -87,13 +89,51 @@ func (c tileCtx) connections() int {
 	return n
 }
 
+// tileRenderer draws tiles from cached images. A tile is rendered at the
+// size it appears on screen, so it stays sharp at every zoom: when the zoom
+// changes, tiles are rendered again at the new size, a few per frame, and
+// until a tile's turn comes its nearest cached size is scaled to fit.
+// Sizes and tiles that haven't been drawn for a while are dropped.
 type tileRenderer struct {
-	r     float64
-	cache map[tileKey]*tileArt
+	r      float64 // tile radius at scale 1, in pixels
+	sizes  map[float64]map[tileKey]*tileArt
+	frame  int
+	start  time.Time // when the current frame began
+	budget time.Duration
 }
 
+const (
+	// renderBudget is how long a frame may spend re-rendering tiles that
+	// already have an image at another size.
+	renderBudget = 6 * time.Millisecond
+	// keepFrames is how long an unused tile image is kept.
+	keepFrames = 90
+	// maxTileRadius caps the rendered tile size, to bound memory on very
+	// large screens; beyond it tiles are scaled up.
+	maxTileRadius = 300
+)
+
 func newTileRenderer(r float64) *tileRenderer {
-	return &tileRenderer{r: r, cache: map[tileKey]*tileArt{}}
+	return &tileRenderer{r: r, sizes: map[float64]map[tileKey]*tileArt{}}
+}
+
+// newFrame starts a frame: it resets the render budget and drops images
+// that haven't been drawn for a while. Call it once per Draw.
+func (tr *tileRenderer) newFrame() {
+	tr.frame++
+	tr.start = time.Now()
+	for res, arts := range tr.sizes {
+		for k, a := range arts {
+			if tr.frame-a.used > keepFrames {
+				a.base.Deallocate()
+				a.props.Deallocate()
+				delete(arts, k)
+			}
+		}
+		if len(arts) == 0 {
+			delete(tr.sizes, res)
+		}
+	}
 }
 
 // seedFor gives each board position its own stable variation.
@@ -114,15 +154,18 @@ const (
 // connects to its neighbors. To draw several tiles,
 // draw all their base layers first, then all their prop layers.
 func (tr *tileRenderer) draw(dst *ebiten.Image, layer tileLayer, t core.TileType, h core.Hex, links tileLinks, cx, cy, scale, alpha float64) {
-	art := tr.get(t, h, links)
+	art, res := tr.get(t, h, links, scale)
 	op := &ebiten.DrawImageOptions{}
-	op.GeoM.Translate(-art.cx, -art.cy)
-	op.GeoM.Scale(scale, scale)
-	op.GeoM.Translate(cx, cy)
-	if scale != 1 {
-		op.Filter = ebiten.FilterLinear
-	}
 	op.ColorScale.ScaleAlpha(float32(alpha))
+	if k := scale / res; math.Abs(k-1) > 1e-9 {
+		op.GeoM.Translate(-art.cx, -art.cy)
+		op.GeoM.Scale(k, k)
+		op.GeoM.Translate(cx, cy)
+		op.Filter = ebiten.FilterLinear
+	} else {
+		// Drawn at its own size: snap to whole pixels so it stays crisp.
+		op.GeoM.Translate(math.Round(cx-art.cx), math.Round(cy-art.cy))
+	}
 	img := art.base
 	if layer == layerProps {
 		img = art.props
@@ -131,19 +174,42 @@ func (tr *tileRenderer) draw(dst *ebiten.Image, layer tileLayer, t core.TileType
 }
 
 // drawWhole draws a single, standalone tile (both layers).
-func (tr *tileRenderer) drawWhole(dst *ebiten.Image, t core.TileType, h core.Hex, cx, cy float64) {
-	tr.draw(dst, layerBase, t, h, tileLinks{}, cx, cy, 1, 1)
-	tr.draw(dst, layerProps, t, h, tileLinks{}, cx, cy, 1, 1)
+func (tr *tileRenderer) drawWhole(dst *ebiten.Image, t core.TileType, h core.Hex, cx, cy, scale float64) {
+	tr.draw(dst, layerBase, t, h, tileLinks{}, cx, cy, scale, 1)
+	tr.draw(dst, layerProps, t, h, tileLinks{}, cx, cy, scale, 1)
 }
 
-func (tr *tileRenderer) get(t core.TileType, h core.Hex, links tileLinks) *tileArt {
+// get returns the tile's art for drawing at scale, and the scale it was
+// rendered at.
+func (tr *tileRenderer) get(t core.TileType, h core.Hex, links tileLinks, scale float64) (*tileArt, float64) {
 	k := tileKey{t, seedFor(h), links}
-	if a, ok := tr.cache[k]; ok {
-		return a
+	want := math.Min(scale, maxTileRadius/tr.r)
+	if a, ok := tr.sizes[want][k]; ok {
+		a.used = tr.frame
+		return a, want
 	}
-	a := tr.render(t, k.seed, newTileCtx(h, links))
-	tr.cache[k] = a
-	return a
+	// Use another size if the budget for this frame is spent, preferring
+	// the closest one.
+	if time.Since(tr.start) > renderBudget {
+		best, bestRes := (*tileArt)(nil), 0.0
+		for res, arts := range tr.sizes {
+			a, ok := arts[k]
+			if ok && (best == nil || math.Abs(math.Log(res/want)) < math.Abs(math.Log(bestRes/want))) {
+				best, bestRes = a, res
+			}
+		}
+		if best != nil {
+			best.used = tr.frame
+			return best, bestRes
+		}
+	}
+	a := tr.render(t, k.seed, newTileCtx(h, links), want)
+	a.used = tr.frame
+	if tr.sizes[want] == nil {
+		tr.sizes[want] = map[tileKey]*tileArt{}
+	}
+	tr.sizes[want][k] = a
+	return a, want
 }
 
 // tileStyle describes how to paint one tile type.
@@ -168,20 +234,24 @@ func styleFor(t core.TileType) tileStyle {
 	return tileStyle{soil, func(p pen, _ *rand.Rand, _ tileCtx) { p.rect(-1.2, -1.2, 2.4, 2.4, meadow) }, nil}
 }
 
-func (tr *tileRenderer) render(t core.TileType, seed uint64, ctx tileCtx) *tileArt {
-	r := tr.r
+// render draws a tile at res times the renderer's size. Pixel-sized details
+// (rims, the seam overlap, the shadow offset) scale along, so the tile
+// looks the same at every size.
+func (tr *tileRenderer) render(t core.TileType, seed uint64, ctx tileCtx, res float64) *tileArt {
+	r := tr.r * res
 	sy := tileSquash
 	depth := tileDepth * r
-	w := int(2*r) + 2*tileImagePadd
-	h := int(tileHeadroom*r+2*r*sy+depth) + 2*tileImagePadd
+	pad := int(math.Ceil(tileImagePadd * res))
+	w := int(2*r) + 2*pad
+	h := int(tileHeadroom*r+2*r*sy+depth) + 2*pad
 	cx := float64(w) / 2
-	cy := float64(tileImagePadd) + tileHeadroom*r + r*sy
+	cy := float64(pad) + tileHeadroom*r + r*sy
 
 	style := styleFor(t)
 	img := ebiten.NewImage(w, h)
 
 	// Soft shadow on the water, then the sides.
-	drawShadow(img, cx, cy, r, sy, depth)
+	drawShadow(img, cx, cy, r, sy, depth, res)
 	drawSides(img, cx, cy, r, sy, depth, style.sides)
 
 	// Ground, clipped to the top face: paint it on its own image, then keep
@@ -191,7 +261,7 @@ func (tr *tileRenderer) render(t core.TileType, seed uint64, ctx tileCtx) *tileA
 	top := ebiten.NewImage(w, h)
 	// The mask is a hair larger than the hex so neighboring tiles overlap
 	// and no water shows through the seam.
-	fillPath(top, hexTopPath(cx, cy, r+0.8, sy), color.White)
+	fillPath(top, hexTopPath(cx, cy, r+0.8*res, sy), color.White)
 	top.DrawImage(ground, &ebiten.DrawImageOptions{Blend: ebiten.BlendSourceIn})
 	img.DrawImage(top, nil)
 	ground.Deallocate()
@@ -208,11 +278,11 @@ func (tr *tileRenderer) render(t core.TileType, seed uint64, ctx tileCtx) *tileA
 		a, b := edgeCorners(d)
 		ax, ay := corner(cx, cy, r, sy, a)
 		bx, by := corner(cx, cy, r, sy, b)
-		rim.line(ax, ay, bx, by, 2, rimDark)
+		rim.line(ax, ay, bx, by, 2*res, rimDark)
 		if d == core.West || d == core.NorthWest || d == core.NorthEast {
-			ax, ay = corner(cx, cy, r-1.5, sy, a)
-			bx, by = corner(cx, cy, r-1.5, sy, b)
-			rim.line(ax, ay, bx, by, 1.5, rimLight)
+			ax, ay = corner(cx, cy, r-1.5*res, sy, a)
+			bx, by = corner(cx, cy, r-1.5*res, sy, b)
+			rim.line(ax, ay, bx, by, 1.5*res, rimLight)
 		}
 	}
 
@@ -234,8 +304,8 @@ type prop struct {
 	draw func()
 }
 
-func drawShadow(dst *ebiten.Image, cx, cy, r, sy, depth float64) {
-	fillPath(dst, hexTopPath(cx+4, cy+depth+5, r, sy), tileShade)
+func drawShadow(dst *ebiten.Image, cx, cy, r, sy, depth, res float64) {
+	fillPath(dst, hexTopPath(cx+4*res, cy+depth+5*res, r, sy), tileShade)
 }
 
 // drawSides draws the visible side faces below the top face's four lower
