@@ -15,7 +15,7 @@ func forestGround(p pen, rng *rand.Rand, c tileCtx) {
 		p.ellipse(pt[0], pt[1], 0.05, 0.03, mossDark) // needle litter
 	}
 	for d := range 6 {
-		if !c.same[d] {
+		if c.near[d] == 0 {
 			edgeBand(p, d, 0.9, meadowLight)
 		}
 	}
@@ -30,8 +30,11 @@ func forestObjects(p pen, rng *rand.Rand, c tileCtx) []prop {
 	for _, pt := range jitterGrid(rng, 0.27, 0.06, 1.0) {
 		n, d := hexNorm(pt[0], pt[1])
 		limit := 0.82
-		if c.same[d] {
+		switch {
+		case c.same[d]:
 			limit = 0.97
+		case c.landSeam(d):
+			limit = 0.88 // up to the shared grass strip
 		}
 		if n > limit {
 			continue
@@ -65,5 +68,5 @@ func forestObjects(p pen, rng *rand.Rand, c tileCtx) []prop {
 		r := rand.New(rand.NewPCG(rng.Uint64(), 0))
 		add(pt[0], pt[1], func(q pen) { berries(q, r) })
 	}
-	return props
+	return append(props, strays(p, rng, c)...)
 }

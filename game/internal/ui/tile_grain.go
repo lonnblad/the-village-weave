@@ -49,7 +49,7 @@ func grainGround(p pen, rng *rand.Rand, c tileCtx) {
 	}
 	for d := range 6 {
 		if !c.same[d] {
-			edgeBand(p, d, 0.86, meadow)
+			raggedBand(p, rng, d, 0.85, meadow)
 		}
 	}
 }
@@ -61,13 +61,19 @@ func grainObjects(p pen, rng *rand.Rand, c tileCtx) []prop {
 		props = append(props, prop{y, func() { f(q) }})
 	}
 
-	// Dry-stone walls along the edges without a neighboring field.
+	// Dry-stone walls along the edges without a neighboring field, laid
+	// along the lie of the land rather than ruler-straight, with a gap here
+	// and there.
 	for d := range 6 {
 		if c.same[d] {
 			continue
 		}
+		off := wobble(rng, 0.025)
 		for t := 0.04; t < 0.97; t += 0.07 {
-			x, y := alongEdge(d, t, 0.9)
+			if rng.Float64() < 0.08 {
+				continue
+			}
+			x, y := alongEdge(d, t, 0.9+off(t))
 			r := rand.New(rand.NewPCG(rng.Uint64(), 0))
 			w := 0.045 + rng.Float64()*0.02
 			add(x, y, func(q pen) { fieldStone(q, w, r) })

@@ -157,7 +157,7 @@ func highlandObjects(p pen, rng *rand.Rand, c tileCtx) []prop {
 			props = append(props, prop{y, func() { boulder(q, size, false, r) }})
 		}
 	}
-	return props
+	return append(props, scree(p, c)...)
 }
 
 // drawTriangle fills one terrain triangle: heath low down, rock up high,

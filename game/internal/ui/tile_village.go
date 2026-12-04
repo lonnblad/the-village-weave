@@ -1,6 +1,11 @@
 package ui
 
-import "math/rand/v2"
+import (
+	"math/rand/v2"
+	"slices"
+
+	"github.com/lonnblad/the-village-weave/game/internal/core"
+)
 
 // City: a small Småland village (by) of the 1600s–1700s. Low log cottages
 // with sod roofs, some painted falu red and some weathered timber, a
@@ -12,6 +17,11 @@ import "math/rand/v2"
 // carry on as its cobbled streets. Buildings sit in the
 // six corner pockets, which roads never cross, and fences close off the
 // front edges that don't lead to another village.
+//
+// A village with no village neighbors still has tracks out to the land
+// around it. A track that leads nowhere doesn't just stop at the edge: it
+// narrows into a footpath and ends at something – a gate into the fields,
+// a woodpile at the forest edge, a cairn below the mountain.
 
 func villageRoads(c tileCtx) []int {
 	var roads []int
@@ -21,22 +31,65 @@ func villageRoads(c tileCtx) []int {
 			roads = append(roads, d)
 		}
 	}
+	if len(roads) > 0 {
+		return roads
+	}
+	// A lone village has tracks out to the land next to it, fields first.
+	rank := map[core.TileType]int{core.Grain: 0, core.Forest: 1, core.Mountain: 2}
+	for d := range 6 {
+		if _, ok := rank[c.near[d]]; ok {
+			roads = append(roads, d)
+		}
+	}
+	slices.SortStableFunc(roads, func(a, b int) int { return rank[c.near[a]] - rank[c.near[b]] })
+	if len(roads) > 2 {
+		roads = roads[:2]
+	}
 	if len(roads) == 0 {
-		// A lone village still has tracks leading out across the fields.
-		roads = []int{4, 0} // south-west and east
+		roads = []int{4, 0} // nothing but water: south-west and east
 	}
 	return roads
+}
+
+// Along a track that ends at the edge: the cart road narrows into a
+// footpath at trackEnd and the footpath fades out at pathEnd (distances
+// from the center, towards the edge's middle at sqrt3/2).
+const (
+	trackEnd = 0.58
+	pathEnd  = 0.84
+)
+
+// track draws a cart road with wheel ruts from the center out to dist along
+// direction d.
+func track(p pen, d int, dist float64) {
+	ex, ey := edgeDir(d)
+	p.line(0, 0.02, ex*dist, ey*dist+0.02, 0.15, dirt)
+	nx, ny := -ey*0.035, ex*0.035
+	p.line(nx, ny, ex*dist+nx, ey*dist+ny, 0.008, dirtDark)
+	p.line(-nx, -ny, ex*dist-nx, ey*dist-ny, 0.008, dirtDark)
+}
+
+// footpath draws a path from trackEnd that narrows to nothing at pathEnd.
+func footpath(p pen, d int) {
+	ex, ey := edgeDir(d)
+	nx, ny := -ey, ex
+	w0, w1 := 0.06, 0.012
+	a, b := trackEnd, pathEnd
+	p.poly(dirt,
+		ex*a+nx*w0, ey*a+ny*w0, ex*b+nx*w1, ey*b+ny*w1,
+		ex*b-nx*w1, ey*b-ny*w1, ex*a-nx*w0, ey*a-ny*w0)
+	p.ellipse(ex*b, ey*b, w1*1.5, w1, dirt)
 }
 
 func villageGround(p pen, rng *rand.Rand, c tileCtx) {
 	meadowGround(p, rng, meadow, meadowLight, meadowDark, 22)
 	for _, d := range villageRoads(c) {
-		ex, ey := edgeDir(d)
-		p.line(0, 0.02, ex*1.1, ey*1.1+0.02, 0.15, dirt)
-		// Wheel ruts.
-		nx, ny := -ey*0.035, ex*0.035
-		p.line(nx, ny, ex*1.1+nx, ey*1.1+ny, 0.008, dirtDark)
-		p.line(-nx, -ny, ex*1.1-nx, ey*1.1-ny, 0.008, dirtDark)
+		if c.same[d] {
+			track(p, d, 1.1) // on into the next village
+			continue
+		}
+		track(p, d, trackEnd)
+		footpath(p, d)
 	}
 	p.ellipse(0, 0.02, 0.3, 0.22, dirt)
 	for _, pt := range scatter(rng, 12, 0.3) {
@@ -80,21 +133,52 @@ func villageObjects(p pen, rng *rand.Rand, c tileCtx) []prop {
 	wx, wy := cornerDir(rng.IntN(6))
 	add(wx*0.13, wy*0.1+0.03, wellSweep)
 
-	// Roundpole fences along front edges that don't lead to another village.
-	isRoad := map[int]bool{}
-	for _, d := range villageRoads(c) {
-		isRoad[d] = true
-	}
-	for _, d := range []int{4, 5} { // south-west, south-east
-		if isRoad[d] {
-			continue
-		}
+	// Roundpole fences along front edges that don't lead to another
+	// village, and where a track leads out into the fields, a gate.
+	fence := func(d int, from, to float64) {
 		n := 0
-		for t := 0.2; t <= 0.8; t += 0.035 {
+		for t := from; t <= to; t += 0.035 {
 			x, y := alongEdge(d, t, 0.84)
 			stakes := n%4 == 0
 			n++
 			add(x, y, func(q pen) { fenceSection(q, stakes) })
+		}
+	}
+	ends := map[int]bool{}
+	for _, d := range villageRoads(c) {
+		ends[d] = !c.same[d]
+		if !ends[d] {
+			continue
+		}
+		ex, ey := edgeDir(d)
+		side := 1.0
+		if rng.IntN(2) == 0 {
+			side = -1
+		}
+		sx, sy := -ey*side, ex*side // beside the path
+		switch c.near[d] {
+		case core.Grain:
+			x, y := alongEdge(d, 0.5, 0.84)
+			props = append(props, prop{y, func() { fieldGate(p, x, y, d) }})
+			if d != 4 && d != 5 { // a short stretch of fence either side
+				fence(d, 0.3, 0.42)
+				fence(d, 0.6, 0.7)
+			}
+		case core.Forest:
+			add(ex*0.64+sx*0.08, ey*0.64+sy*0.08, woodpile)
+		case core.Mountain:
+			r := rand.New(rand.NewPCG(rng.Uint64(), 0))
+			add(ex*0.7+sx*0.09, ey*0.7+sy*0.09, func(q pen) { cairn(q.scaled(0.8), r) })
+		}
+	}
+	for _, d := range []int{4, 5} { // south-west, south-east
+		road, end := ends[d]
+		switch {
+		case road && end && c.near[d] == core.Grain:
+			fence(d, 0.2, 0.42) // with the gate in the gap
+			fence(d, 0.6, 0.8)
+		case !road:
+			fence(d, 0.2, 0.8)
 		}
 	}
 	return props
