@@ -7,6 +7,7 @@ go_library(
         "game.go",
         "hex.go",
         "tile.go",
+        "town.go",
     ],
     importpath = "github.com/lonnblad/the-village-weave/game/internal/core",
     visibility = ["//game:__subpackages__"],
@@ -18,6 +19,7 @@ go_test(
         "board_test.go",
         "game_test.go",
         "hex_test.go",
+        "town_test.go",
     ],
     embed = [":core"],
 )

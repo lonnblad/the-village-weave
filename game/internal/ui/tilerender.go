@@ -54,11 +54,14 @@ type tileLinks struct {
 	townNear [6]bool
 	// near[d] is the type of the neighbor in direction d, or 0 for water.
 	near [6]core.TileType
+	// site is what a town centre holds: its church or town hall, and shops.
+	site core.TownSite
 }
 
-// linksFor returns how the tile at h connects to its neighbors on b.
-func linksFor(b *core.Board, h core.Hex) tileLinks {
-	l := tileLinks{same: b.SameNeighbors(h), town: b.IsTown(h)}
+// linksFor returns how the tile at h connects to its neighbors on b. sites
+// is b.TownSites(), worked out once for the whole board.
+func linksFor(b *core.Board, sites map[core.Hex]core.TownSite, h core.Hex) tileLinks {
+	l := tileLinks{same: b.SameNeighbors(h), town: b.IsTown(h), site: sites[h]}
 	for d, n := range h.Neighbors() {
 		l.townNear[d] = b.IsTown(n)
 		l.near[d], _ = b.At(n)

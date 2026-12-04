@@ -199,6 +199,7 @@ func (v *boardView) Draw(screen *ebiten.Image) {
 		board = v.preview
 	}
 	tiles := board.Tiles()
+	sites := board.TownSites()
 	for _, layer := range []tileLayer{layerBase, layerProps} {
 		for _, pt := range tiles {
 			cx, cy := l.center(pt.Hex)
@@ -206,7 +207,7 @@ func (v *boardView) Draw(screen *ebiten.Image) {
 			if v.preview != nil && pt.Hex == v.previewAt {
 				alpha = 0.85
 			}
-			v.tiles.draw(screen, layer, pt.Type, pt.Hex, linksFor(board, pt.Hex), cx, cy, v.scale(), alpha)
+			v.tiles.draw(screen, layer, pt.Type, pt.Hex, linksFor(board, sites, pt.Hex), cx, cy, v.scale(), alpha)
 		}
 	}
 
@@ -217,6 +218,12 @@ func (v *boardView) Draw(screen *ebiten.Image) {
 		strokePath(screen, hexTopPath(cx, cy, l.size-2*px, tileSquash), float32(4*px), colorHighlight)
 		t, _ := v.game.Board().At(v.hovered)
 		label = t.String()
+		if town, ok := v.game.Board().TownAt(v.hovered); ok {
+			label = town.Title()
+			if s := town.Sites[v.hovered]; s.Hall != core.NoLandmark {
+				label += " · " + s.Hall.String()
+			}
+		}
 	case hoverOpen:
 		cx, cy := l.center(v.hovered)
 		if t, ok := v.hand.selectedType(); ok {

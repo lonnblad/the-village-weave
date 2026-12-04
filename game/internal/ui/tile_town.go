@@ -4,6 +4,8 @@ import (
 	"image/color"
 	"math"
 	"math/rand/v2"
+
+	"github.com/lonnblad/the-village-weave/game/internal/core"
 )
 
 // Town: a city with cities on all six sides grows from a village into a
@@ -46,7 +48,8 @@ func (c tileCtx) townRoadTo(d int) bool { return c.same[d] && !c.townNear[d] && 
 // hasSquare reports whether the town tile has a market square where the
 // roads from the villages meet. Only a town ringed by villages has one; in
 // a larger town the houses carry on from tile to tile.
-func (c tileCtx) hasSquare() bool { return !c.joinsTown() }
+// The town hall always stands on a large square.
+func (c tileCtx) hasSquare() bool { return !c.joinsTown() || c.site.Hall == core.TownHall }
 
 func cityGround(p pen, rng *rand.Rand, c tileCtx) {
 	if c.town {
@@ -247,7 +250,10 @@ func lotFits(l townLot, c tileCtx, square bool) bool {
 				return false
 			}
 		}
-		if square && x*x+y*y/0.8 < townSquare*townSquare {
+		if square && x*x+y*y/0.8 < c.squareR()*c.squareR() {
+			return false
+		}
+		if c.hallZone(x, y) {
 			return false
 		}
 	}
@@ -289,11 +295,13 @@ func townGround(p pen, rng *rand.Rand, c tileCtx) {
 		p.rect(-1.2, y+0.005, 2.4, 0.05, dirt)
 	}
 	if c.hasSquare() {
-		p.ellipse(0, 0, townSquare+0.05, (townSquare+0.05)*math.Sqrt(0.8), cobble)
-		for _, pt := range scatter(rng, 30, townSquare) {
+		sq := c.squareR()
+		p.ellipse(0, 0, sq+0.05, (sq+0.05)*math.Sqrt(0.8), cobble)
+		for _, pt := range scatter(rng, int(30*sq/townSquare), sq) {
 			p.ellipse(pt[0], pt[1]*0.9, 0.016, 0.011, cobbleStone)
 		}
 	}
+	hallGround(p, c)
 
 	// A green fringe towards the villages around the town, and kitchen
 	// gardens along edges that face other land.
@@ -362,10 +370,27 @@ func townObjects(p pen, rng *rand.Rand, c tileCtx) []prop {
 		props = append(props, prop{y, func() { f(q) }})
 	}
 
-	for _, l := range townLots(c, rng) {
+	lots := townLots(c, rng)
+	shops := shopLots(c, lots)
+	for i, l := range lots {
+		shop := shops[i]
+		switch shop {
+		case core.Smithy:
+			r := rand.New(rand.NewPCG(rng.Uint64(), 0))
+			w := l.w
+			add(l.x, l.y, func(q pen) { smithy(q, w, r) })
+			continue
+		case core.Inn, core.Apothecary:
+			l.storeys = 2
+		}
 		h := newTownHouse(l, rng)
+		h.shop = shop
+		if shop == core.Store && h.storeys == 1 {
+			h.frontis = true
+		}
 		add(l.x, l.y, h.draw)
 	}
+	props = append(props, hallProps(p, rng, c)...)
 
 	if c.hasSquare() {
 		add(0.04, 0.06, waterPump)
@@ -409,6 +434,7 @@ type townHouse struct {
 	door      int           // position of the front door
 	chimney   float64       // where the chimney sits along the ridge
 	whiteChim bool
+	shop      core.Landmark // what the house is, if it is a shop
 }
 
 var townWalls = []color.RGBA{townOchre, townOchre, faluRed, townBuff, townGrey, townSage}
@@ -544,6 +570,11 @@ func (h townHouse) draw(p pen) {
 	}
 	p.rect(chx-0.016, gy-0.05, 0.032, 0.06, brick)
 	p.rect(chx-0.021, gy-0.058, 0.042, 0.011, cap)
+
+	if h.shop != core.NoLandmark {
+		h.drawShopExtras(p, ex+(cx2-ex)*(1-h.chimney), gy)
+		h.drawSign(p)
+	}
 }
 
 // drawFrontis draws a small front-facing gable dormer in the middle of the

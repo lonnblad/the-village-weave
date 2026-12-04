@@ -53,6 +53,20 @@ type:
   continue straight across neighboring grain tiles. Other edges get a grass
   margin and a dry-stone wall; a lone field keeps its clearance cairn.
 
+**Town milestones.** Neighboring town centres make up one town, and the
+town builds more as it gains centres (see `core/town.go`): a church, an
+inn and a general store at one centre (market town); a bakery and a smithy
+at two (town); a town hall on a large square, an apothecary and a school at
+four (city); another church for every six centres beyond that. Landmarks go
+to the oldest centres first, so nothing moves as the town grows; only the
+town hall seeks the town's heart. The church and the town hall stand in the
+north-east pocket of their tile, which no road crosses, facing the square,
+the church in a green churchyard. Shops are townhouses with a hanging sign
+(a blue tankard for the inn, a gilt kringla for the baker, a black sign
+with a mortar for the apothecary); the store has barrels by the door, the
+school a bell turret, and the smithy is a low tarred forge with its fire
+glowing, on the plot nearest the edge of town.
+
 Different kinds of land should meet in harmony too, not at a sharp hex
 line. Each tile also knows its neighbors' types:
 

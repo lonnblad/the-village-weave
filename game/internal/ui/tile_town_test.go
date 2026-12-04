@@ -41,7 +41,7 @@ func townBoardLots(b *core.Board, seed uint64) []boardLot {
 		if pt.Type != core.City {
 			continue
 		}
-		c := newTileCtx(pt.Hex, linksFor(b, pt.Hex))
+		c := newTileCtx(pt.Hex, linksFor(b, b.TownSites(), pt.Hex))
 		if !c.town {
 			continue
 		}
@@ -133,4 +133,38 @@ func (l townLot) overlaps(o townLot, gap float64) bool {
 	ay0, ay1 := l.y-houseGroundDepth-0.03, l.y+0.03
 	by0, by1 := o.y-houseGroundDepth-0.03, o.y+0.03
 	return ax0 < bx1+gap && bx0 < ax1+gap && ay0 < by1 && by0 < ay1
+}
+
+// Every shop a centre holds gets its own house plot, and no house is built
+// on the ground kept for the church or the town hall.
+func TestLandmarksGetTheirPlots(t *testing.T) {
+	all := [6]bool{true, true, true, true, true, true}
+	for _, site := range []core.TownSite{
+		{Hall: core.Church, Shops: [core.MaxShops]core.Landmark{core.Inn, core.Store}},
+		{Hall: core.TownHall, Shops: [core.MaxShops]core.Landmark{core.Apothecary, core.School, core.Smithy}},
+	} {
+		for _, near := range [][6]bool{{}, all} {
+			c := tileCtx{tileLinks: tileLinks{same: all, town: true, townNear: near, site: site}}
+			for seed := range uint64(20) {
+				lots := townLots(c, rand.New(rand.NewPCG(seed, 1)))
+				shops := shopLots(c, lots)
+				want := 0
+				for _, s := range site.Shops {
+					if s != core.NoLandmark {
+						want++
+					}
+				}
+				if len(shops) != want {
+					t.Fatalf("%v: %d shops placed, want %d", site.Hall, len(shops), want)
+				}
+				for _, l := range lots {
+					for _, pt := range l.footprint() {
+						if c.hallZone(pt[0], pt[1]) {
+							t.Fatalf("%v: a house stands on its ground at %v", site.Hall, pt)
+						}
+					}
+				}
+			}
+		}
+	}
 }
