@@ -11,12 +11,23 @@ import (
 // pen draws shapes in local units: a point (x, y) maps to
 // (ox + x*u, oy + y*u*sy). Tile surfaces use sy < 1 to lay shapes flat on
 // the tilted ground; standing objects use sy = 1.
+//
+// A simple pen (see lodSimple) leaves out marks under about a pixel: thin
+// lines and specks. The art still asks for them, so it takes the same
+// random draws and puts everything else in the same place.
 type pen struct {
 	dst    *ebiten.Image
 	ox, oy float64
 	u      float64
 	sy     float64
+	simple bool
 }
+
+// fineMark is how small, in pixels, a mark a simple pen leaves out is.
+const fineMark = 1.2
+
+// tooFine reports whether a mark size units across is left out.
+func (p pen) tooFine(size float64) bool { return p.simple && size*p.u < fineMark }
 
 func (p pen) pt(x, y float64) (float32, float32) {
 	return float32(p.ox + x*p.u), float32(p.oy + y*p.u*p.sy)
@@ -26,7 +37,7 @@ func (p pen) pt(x, y float64) (float32, float32) {
 // drawing a standing object there.
 func (p pen) at(x, y float64) pen {
 	X, Y := p.pt(x, y)
-	return pen{dst: p.dst, ox: float64(X), oy: float64(Y), u: p.u, sy: 1}
+	return pen{dst: p.dst, ox: float64(X), oy: float64(Y), u: p.u, sy: 1, simple: p.simple}
 }
 
 // scaled returns p with its unit multiplied by k.
@@ -37,6 +48,16 @@ func (p pen) scaled(k float64) pen {
 
 // poly fills the polygon x0, y0, x1, y1, ...
 func (p pen) poly(clr color.Color, xy ...float64) {
+	if p.simple {
+		x0, y0, x1, y1 := math.Inf(1), math.Inf(1), math.Inf(-1), math.Inf(-1)
+		for i := 0; i+1 < len(xy); i += 2 {
+			x0, x1 = min(x0, xy[i]), max(x1, xy[i])
+			y0, y1 = min(y0, xy[i+1]*p.sy), max(y1, xy[i+1]*p.sy)
+		}
+		if p.tooFine(max(x1-x0, y1-y0)) {
+			return
+		}
+	}
 	var path vector.Path
 	for i := 0; i+1 < len(xy); i += 2 {
 		x, y := p.pt(xy[i], xy[i+1])
@@ -56,6 +77,9 @@ func (p pen) rect(x, y, w, h float64, clr color.Color) {
 
 // line strokes a line; width is in units.
 func (p pen) line(x0, y0, x1, y1, width float64, clr color.Color) {
+	if p.tooFine(width) {
+		return
+	}
 	ax, ay := p.pt(x0, y0)
 	bx, by := p.pt(x1, y1)
 	vector.StrokeLine(p.dst, ax, ay, bx, by, float32(width*p.u), clr, true)
@@ -63,6 +87,9 @@ func (p pen) line(x0, y0, x1, y1, width float64, clr color.Color) {
 
 // polyline strokes connected segments with round joins; width is in units.
 func (p pen) polyline(width float64, clr color.Color, xy ...float64) {
+	if p.tooFine(width) {
+		return
+	}
 	var path vector.Path
 	for i := 0; i+1 < len(xy); i += 2 {
 		x, y := p.pt(xy[i], xy[i+1])
@@ -80,6 +107,9 @@ func (p pen) polyline(width float64, clr color.Color, xy ...float64) {
 }
 
 func (p pen) ellipse(x, y, rx, ry float64, clr color.Color) {
+	if p.tooFine(2 * max(rx, ry*p.sy)) {
+		return
+	}
 	const n = 24
 	xy := make([]float64, 0, 2*n)
 	for i := range n {

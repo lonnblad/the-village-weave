@@ -61,7 +61,7 @@ func TestSteppedRenderSizesOnlyScaleDown(t *testing.T) {
 		if got < scale-1e-9 || got > scale*sizeStep+1e-9 {
 			t.Errorf("scale %.3f renders at %.3f, want between it and %.1f× it", scale, got, sizeStep)
 		}
-		if !tr.mapView(scale) {
+		if tr.lodFor(scale) != lodMap {
 			seen[got] = true
 		}
 	}
@@ -70,5 +70,20 @@ func TestSteppedRenderSizesOnlyScaleDown(t *testing.T) {
 	}
 	if plain := newTileRenderer(hexSize); plain.renderSize(0.93) != 0.93 {
 		t.Error("an unstepped renderer should render at the scale itself")
+	}
+}
+
+func TestZoomingOutLeavesOutDetailThenDrawsAMap(t *testing.T) {
+	tr := newSteppedTileRenderer(hexSize)
+	for _, c := range []struct {
+		zoom float64
+		want lod
+	}{{startZoom, lodDetail}, {0.55, lodSimple}, {0.3, lodMap}} {
+		if got := tr.lodFor(c.zoom * disp.s); got != c.want {
+			t.Errorf("zoom %v draws at level %d, want %d", c.zoom, got, c.want)
+		}
+	}
+	if got := newTileRenderer(hexSize).lodFor(0.3 * disp.s); got != lodDetail {
+		t.Error("an unstepped renderer (cards, menu) should always draw in detail")
 	}
 }
