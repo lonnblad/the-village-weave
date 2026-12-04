@@ -110,10 +110,13 @@ func btoi(b bool) int {
 const HelpersPerHomestead = 2
 
 // WorkedBy returns, for every worked land tile, the homestead that works
-// it: its own tile, and for a croft the nearest tiles of its kind joined to
-// it (the older first on a tie) that have no homestead and aren't worked
-// yet, up to HelpersPerHomestead. Older homesteads choose first. The map is
-// shared: don't change it.
+// it: its own tile, and for a croft up to HelpersPerHomestead more tiles of
+// its kind joined to it. The split is played out in the order the board
+// grew, so it stays put as land is added: a homestead keeps the land it
+// works, and new land goes to the nearest homestead in its cluster with
+// room (the older on a tie). A new homestead takes the nearest free land
+// around it, and one that loses land (to a homestead founded on it) takes
+// more. The map is shared: don't change it.
 func (b *Board) WorkedBy() map[Hex]Hex {
 	c := b.cached()
 	if c.worked == nil {
@@ -123,33 +126,107 @@ func (b *Board) WorkedBy() map[Hex]Hex {
 }
 
 func (b *Board) workedBy(homes map[Hex]Homestead) map[Hex]Hex {
-	var at []Hex
-	for h := range homes {
-		at = append(at, h)
-	}
-	slices.SortFunc(at, func(x, y Hex) int { return cmp.Compare(b.order[x], b.order[y]) })
-	out := map[Hex]Hex{}
-	for _, h := range at {
-		out[h] = h
-	}
-	for _, h := range at {
-		if homes[h].Trade == Quarry {
+	// Which cluster each land tile is in.
+	cluster := map[Hex]int{}
+	for _, pt := range b.Tiles() {
+		if _, ok := cluster[pt.Hex]; ok || pt.Type == City {
 			continue
 		}
-		var free []Hex
-		for _, c := range b.Cluster(h) {
-			if _, taken := out[c]; !taken {
-				free = append(free, c)
+		id := len(cluster)
+		for _, h := range b.Cluster(pt.Hex) {
+			cluster[h] = id
+		}
+	}
+	// A homestead is founded when its tile and a city beside it are both
+	// there.
+	born := map[Hex]int{}
+	for h := range homes {
+		city := -1
+		for _, n := range h.Neighbors() {
+			if t, ok := b.tiles[n]; ok && t == City && (city < 0 || b.order[n] < city) {
+				city = b.order[n]
 			}
 		}
-		// A windmill or kiln on the land keeps its croft first, so it
-		// isn't left idle when nearer land is laid later.
-		slices.SortFunc(free, func(x, y Hex) int {
-			return cmp.Or(-cmp.Compare(btoi(b.upgraded[x]), btoi(b.upgraded[y])),
-				cmp.Compare(h.Distance(x), h.Distance(y)), cmp.Compare(b.order[x], b.order[y]))
-		})
-		for _, c := range free[:min(len(free), HelpersPerHomestead)] {
-			out[c] = h
+		born[h] = max(b.order[h], city)
+	}
+	type event struct {
+		at   Hex
+		when int
+		home bool // a homestead founded, else land laid
+	}
+	var events []event
+	for h := range cluster {
+		events = append(events, event{h, b.order[h], false})
+	}
+	for h, t := range born {
+		events = append(events, event{h, t, true})
+	}
+	// In time; a homestead before land laid at the same time, so a tile
+	// founded as one never works for another first.
+	slices.SortFunc(events, func(x, y event) int {
+		return cmp.Or(cmp.Compare(x.when, y.when), -cmp.Compare(btoi(x.home), btoi(y.home)), cmp.Compare(b.order[x.at], b.order[y.at]))
+	})
+
+	out := map[Hex]Hex{} // worked land: by which homestead
+	// The land laid so far and the crofts founded so far, by cluster.
+	laid := map[int][]Hex{}
+	crofts := map[int][]Hex{}
+	helpers := map[Hex]int{} // how many more tiles each croft works
+	// fill has the croft at h take the nearest free land in its cluster
+	// until it has its share.
+	fill := func(h Hex) {
+		for helpers[h] < HelpersPerHomestead {
+			var best Hex
+			found := false
+			for _, c := range laid[cluster[h]] {
+				if _, taken := out[c]; taken {
+					continue
+				}
+				if !found || cmp.Or(cmp.Compare(h.Distance(c), h.Distance(best)), cmp.Compare(b.order[c], b.order[best])) < 0 {
+					best, found = c, true
+				}
+			}
+			if !found {
+				return
+			}
+			out[best] = h
+			helpers[h]++
+		}
+	}
+	for _, e := range events {
+		h := e.at
+		if e.home {
+			if by, ok := out[h]; ok && by != h {
+				// It worked for another croft; that one looks for more.
+				out[h] = h
+				helpers[by]--
+				fill(by)
+			}
+			out[h] = h
+			if homes[h].Trade != Quarry {
+				crofts[cluster[h]] = append(crofts[cluster[h]], h)
+				fill(h)
+			}
+			continue
+		}
+		laid[cluster[h]] = append(laid[cluster[h]], h)
+		if _, ok := out[h]; ok {
+			continue // founded as a homestead already
+		}
+		// The nearest croft in the cluster with room, the older on a tie.
+		var best Hex
+		found := false
+		for _, home := range crofts[cluster[h]] {
+			if helpers[home] >= HelpersPerHomestead {
+				continue
+			}
+			if !found || cmp.Or(cmp.Compare(h.Distance(home), h.Distance(best)), cmp.Compare(born[home], born[best]), cmp.Compare(b.order[home], b.order[best])) < 0 {
+				best, found = home, true
+			}
+		}
+		if found {
+			out[h] = best
+			helpers[best]++
 		}
 	}
 	return out
