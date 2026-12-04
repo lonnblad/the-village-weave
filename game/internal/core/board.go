@@ -52,7 +52,7 @@ func NewBoard() *Board {
 }
 
 // Place puts a tile at h. Replacing a tile already there (only done in
-// tests) leaves the roads as they were.
+// tests) leaves the roads as they were; see BuildOver.
 func (b *Board) Place(h Hex, t TileType) {
 	if _, ok := b.tiles[h]; !ok {
 		b.order[h] = len(b.order)
@@ -60,6 +60,17 @@ func (b *Board) Place(h Hex, t TileType) {
 	b.tiles[h] = t
 	b.cache = nil
 	b.layRoads(h)
+}
+
+// BuildOver replaces the tile at h with one of type t, as when a town
+// grows over a field: it loses any upgrade, keeps its age, and the roads
+// already laid stay (one through it now runs into the town).
+func (b *Board) BuildOver(h Hex, t TileType) {
+	if _, ok := b.tiles[h]; !ok {
+		return
+	}
+	delete(b.upgraded, h)
+	b.Place(h, t)
 }
 
 // At returns the tile at h and whether there is one.

@@ -20,6 +20,8 @@ var (
 	ErrNoUpgrade   = errors.New("a mountain has no upgrade")
 	ErrNotWorked   = errors.New("only land next to a settlement can be upgraded")
 	ErrNotRinged   = errors.New("a town centre needs city tiles on all six sides")
+	ErrNotBeside   = errors.New("a city can only build over land next to a settlement")
+	ErrMountain    = errors.New("a city can't be built over a mountain")
 )
 
 // HandSize is how many cards the hand is filled up to at the end of a
@@ -45,6 +47,25 @@ func Cost(t TileType) Goods {
 		return Goods{ResGrain: 2, ResWood: 2, ResStone: 1}
 	}
 	return Goods{}
+}
+
+// HamletCost is what a city card costs when it founds a new settlement,
+// away from any other: no stone, so a town short of stone can always found
+// a hamlet by some mountains to quarry them.
+var HamletCost = Goods{ResGrain: 2, ResWood: 2}
+
+// FoundsSettlement reports whether a city placed at the free spot h would
+// start a new settlement: no city tile touches it.
+func (g *Game) FoundsSettlement(h Hex) bool {
+	if _, ok := g.board.At(h); ok {
+		return false
+	}
+	for _, n := range h.Neighbors() {
+		if t, ok := g.board.At(n); ok && t == City {
+			return false
+		}
+	}
+	return true
 }
 
 // UpgradeName names what a card of type t upgrades its own kind of tile
@@ -74,18 +95,29 @@ func UpgradeCost(t TileType) Goods {
 	return Goods{}
 }
 
-// IsUpgrade reports whether playing a card at h would upgrade the tile
-// there rather than place a new one.
-func (g *Game) IsUpgrade(h Hex) bool {
+// IsUpgrade reports whether playing a card of type t at h would upgrade
+// the tile there (see CanPlay).
+func (g *Game) IsUpgrade(h Hex, t TileType) bool {
 	_, ok := g.board.At(h)
-	return ok
+	return ok && !g.IsBuildOver(h, t)
+}
+
+// IsBuildOver reports whether playing a card of type t at h would build a
+// city over the land there (see CanPlay).
+func (g *Game) IsBuildOver(h Hex, t TileType) bool {
+	at, ok := g.board.At(h)
+	return ok && t == City && at != City
 }
 
 // PlayCost returns what playing a card of type t at h costs: an upgrade's
-// cost on a placed tile, otherwise the card's.
+// cost on a tile of its kind, a hamlet's for a city starting a new
+// settlement, otherwise the card's.
 func (g *Game) PlayCost(h Hex, t TileType) Goods {
-	if g.IsUpgrade(h) {
+	switch {
+	case g.IsUpgrade(h, t):
 		return UpgradeCost(t)
+	case t == City && g.FoundsSettlement(h):
+		return HamletCost
 	}
 	return Cost(t)
 }
@@ -189,19 +221,30 @@ func (g *Game) checkSpot(h Hex) error {
 // settlement to a windmill, a forest next to one to a charcoal kiln, and a
 // city ringed by cities to a town centre (only while its settlement is
 // fed). Each tile is upgraded once, and the store must pay for it.
+//
+// A city card can also build over fields and forests next to a
+// settlement, homestead and all, for a city's cost, while the settlements
+// it touches are fed: the town grows into the countryside. Mountains stay.
+//
+// A city away from any other founds a hamlet, which costs no stone (see
+// HamletCost).
 func (g *Game) CanPlay(h Hex, t TileType) error {
-	if g.IsUpgrade(h) {
+	if g.IsBuildOver(h, t) {
+		return g.checkBuildOver(h)
+	}
+	if g.IsUpgrade(h, t) {
 		return g.checkUpgrade(h, t)
 	}
 	if err := g.checkSpot(h); err != nil {
 		return err
 	}
-	if !g.store.Covers(Cost(t)) {
+	cost := g.PlayCost(h, t)
+	if !g.store.Covers(cost) {
 		return ErrCantAfford
 	}
 	if t == City {
 		nb := h.Neighbors()
-		return g.checkFed(Cost(t), nb[:]...)
+		return g.checkFed(cost, nb[:]...)
 	}
 	return nil
 }
@@ -225,6 +268,26 @@ func (g *Game) checkUpgrade(h Hex, t TileType) error {
 		return g.checkFed(UpgradeCost(t), h)
 	}
 	return nil
+}
+
+func (g *Game) checkBuildOver(h Hex) error {
+	if at, _ := g.board.At(h); at == Mountain {
+		return ErrMountain
+	}
+	nb := h.Neighbors()
+	beside := false
+	for _, n := range nb {
+		if t, ok := g.board.At(n); ok && t == City {
+			beside = true
+		}
+	}
+	switch {
+	case !beside:
+		return ErrNotBeside
+	case !g.store.Covers(Cost(City)):
+		return ErrCantAfford
+	}
+	return g.checkFed(Cost(City), nb[:]...)
 }
 
 // checkFed returns ErrNotFed if any settlement at the given hexes would go
@@ -258,13 +321,26 @@ func (g *Game) Place(h Hex, t TileType) error {
 	return nil
 }
 
-// play puts a card of type t at h on b: a new tile, or an upgrade.
+// play puts a card of type t at h on b: a new tile, a city over land, or
+// an upgrade.
 func (g *Game) play(b *Board, h Hex, t TileType) {
-	if _, ok := b.At(h); ok {
-		b.Upgrade(h)
-	} else {
+	at, ok := b.At(h)
+	switch {
+	case !ok:
 		b.Place(h, t)
+	case t == City && at != City:
+		b.BuildOver(h, City)
+	default:
+		b.Upgrade(h)
 	}
+}
+
+// PreviewBoard returns the board as it would be with a card of type t
+// played at h.
+func (g *Game) PreviewBoard(h Hex, t TileType) *Board {
+	b := g.board.Clone()
+	g.play(b, h, t)
+	return b
 }
 
 // Economy works out the coming round as the board and store stand: hungry

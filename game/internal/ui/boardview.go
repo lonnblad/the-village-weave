@@ -31,6 +31,7 @@ const (
 	hoverTile              // over a placed tile
 	hoverOpen              // over a free spot where a tile may go
 	hoverUpgrade           // over a tile of the chosen card's kind, to upgrade it
+	hoverBuildOver         // over land, with a city card, to build over it
 )
 
 // boardView shows the board on a lake, with the hand of cards below.
@@ -163,12 +164,23 @@ func roundMessage(n int, e core.Economy, discarded int) string {
 	return msg
 }
 
+// landName names a piece of land.
+func landName(t core.TileType) string {
+	switch t {
+	case core.Grain:
+		return "field"
+	case core.Forest:
+		return "forest"
+	}
+	return strings.ToLower(t.String())
+}
+
 // whyNot explains why a card of type t can't be played at h.
 func (v *boardView) whyNot(h core.Hex, t core.TileType, err error) string {
 	switch {
 	case errors.Is(err, core.ErrCantAfford):
 		what := t.String()
-		if v.game.IsUpgrade(h) {
+		if v.game.IsUpgrade(h, t) {
 			what = "A " + strings.ToLower(core.UpgradeName(t))
 		}
 		return fmt.Sprintf("%s costs %s, and the store has %s", what, v.game.PlayCost(h, t), v.game.Store())
@@ -256,10 +268,15 @@ func (v *boardView) Update() (sceneID, error) {
 
 	t, selected := v.hand.selectedType()
 	v.updateUpgradable(t, selected)
-	if at, ok := v.game.Board().At(v.hovered); v.hoverKind == hoverTile && selected && ok && at == t && core.UpgradeName(t) != "" {
-		v.hoverKind = hoverUpgrade
+	if at, ok := v.game.Board().At(v.hovered); v.hoverKind == hoverTile && selected && ok {
+		switch {
+		case v.game.IsBuildOver(v.hovered, t):
+			v.hoverKind = hoverBuildOver
+		case at == t && core.UpgradeName(t) != "":
+			v.hoverKind = hoverUpgrade
+		}
 	}
-	if (v.hoverKind == hoverOpen || v.hoverKind == hoverUpgrade) && selected {
+	if (v.hoverKind == hoverOpen || v.hoverKind == hoverUpgrade || v.hoverKind == hoverBuildOver) && selected {
 		if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) {
 			if err := v.game.Place(v.hovered, t); err != nil {
 				v.say(v.whyNot(v.hovered, t, err))
@@ -271,12 +288,7 @@ func (v *boardView) Update() (sceneID, error) {
 			}
 		}
 		if v.preview == nil || v.previewAt != v.hovered || v.previewFor != t {
-			v.preview = v.game.Board().Clone()
-			if v.hoverKind == hoverUpgrade {
-				v.preview.Upgrade(v.hovered)
-			} else {
-				v.preview.Place(v.hovered, t)
-			}
+			v.preview = v.game.PreviewBoard(v.hovered, t)
 			v.previewAt, v.previewFor = v.hovered, t
 			v.playErr = v.game.CanPlay(v.hovered, t)
 			v.previewEcon = nil
@@ -394,7 +406,10 @@ func (v *boardView) Draw(screen *ebiten.Image) {
 		if t, ok := v.hand.selectedType(); ok {
 			strokePath(screen, hexTopPath(cx, cy, l.size-2*px, tileSquash), float32(4*px), colorHighlight)
 			label = "Place " + t.String()
-			if c := core.Cost(t); !c.IsZero() {
+			if t == core.City && v.game.FoundsSettlement(v.hovered) {
+				label = "Found a new hamlet"
+			}
+			if c := v.game.PlayCost(v.hovered, t); !c.IsZero() {
 				detail = "Costs " + c.String()
 			}
 			if v.playErr != nil {
@@ -412,9 +427,21 @@ func (v *boardView) Draw(screen *ebiten.Image) {
 		if v.playErr != nil {
 			label, detail = "Can't upgrade to "+strings.ToLower(core.UpgradeName(t))+" here", v.whyNot(v.hovered, t, v.playErr)
 		}
+	case hoverBuildOver:
+		cx, cy := l.center(v.hovered)
+		strokePath(screen, hexTopPath(cx, cy, l.size-2*px, tileSquash), float32(4*px), colorHighlight)
+		at, _ := v.game.Board().At(v.hovered)
+		land := landName(at)
+		label, detail = "Build the town over this "+land, "Costs "+core.Cost(core.City).String()
+		if home, ok := v.game.Board().Homesteads()[v.hovered]; ok {
+			detail += "  ·  the " + strings.ToLower(home.Trade.String()) + " here goes"
+		}
+		if v.playErr != nil {
+			label, detail = "Can't build over this "+land, v.whyNot(v.hovered, core.City, v.playErr)
+		}
 	}
 
-	help := "Pick a card (1–5), then a spot or a tile to upgrade  ·  Enter: end round  ·  Right-drag, WASD, scroll: view  ·  Esc: menu"
+	help := "Pick a card (1–5), then a spot, a tile to upgrade, or land for a city  ·  Enter: end round  ·  Right-drag, WASD, scroll: view  ·  Esc: menu"
 	if v.replay != nil {
 		help = "Replay  ·  Space: pause  ·  +/−: speed  ·  Enter: take over  ·  Right-drag, WASD, scroll: view  ·  Esc: menu"
 	}

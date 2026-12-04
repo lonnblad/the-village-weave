@@ -275,3 +275,73 @@ func TestEndRoundDiscards(t *testing.T) {
 		t.Errorf("hand after discarding two cities = %v", h)
 	}
 }
+
+func TestACityBuildsOverLand(t *testing.T) {
+	g := NewSeeded(1)
+	g.board.Place(Hex{}, City)
+	for q := 1; q <= 4; q++ { // a row of fields going east
+		g.board.Place(Hex{Q: q}, Grain)
+	}
+	g.board.Upgrade(Hex{Q: 1}) // a windmill
+	g.board.Place(Hex{Q: 6}, Grain)
+	g.board.Place(Hex{Q: 5}, Mountain)
+	g.hand = []TileType{City, City}
+	g.store = Goods{ResGrain: 20, ResWood: 20, ResStone: 20}
+
+	if !g.IsBuildOver(Hex{Q: 1}, City) || g.IsUpgrade(Hex{Q: 1}, City) {
+		t.Fatal("a city card on a field should build over it")
+	}
+	if err := g.CanPlay(Hex{Q: 6}, City); !errors.Is(err, ErrNotBeside) {
+		t.Errorf("a field away from the town: %v, want ErrNotBeside", err)
+	}
+	if got := g.PlayCost(Hex{Q: 1}, City); got != Cost(City) {
+		t.Errorf("building over costs %v, want %v", got, Cost(City))
+	}
+	if err := g.Place(Hex{Q: 1}, City); err != nil {
+		t.Fatal(err)
+	}
+	b := g.Board()
+	if at, _ := b.At(Hex{Q: 1}); at != City || b.Upgraded(Hex{Q: 1}) {
+		t.Fatalf("the windmill's tile is %v (upgraded %v), want a plain city", at, b.Upgraded(Hex{Q: 1}))
+	}
+	if n := len(b.Cluster(Hex{})); n != 2 {
+		t.Errorf("the hamlet has %d tiles, want 2", n)
+	}
+	// The next field gets the croft, which now works the rest of the row.
+	if home := b.Homesteads()[Hex{Q: 2}]; home.Trade != Croft {
+		t.Errorf("the next field has %v, want a croft", home.Trade)
+	}
+	e := b.Economy()
+	for q, n := range map[int]int{2: 2, 3: 1, 4: 1} {
+		if got := e.Yield[Hex{Q: q}][ResGrain]; got != n {
+			t.Errorf("field %d yields %d grain, want %d", q, got, n)
+		}
+	}
+	g.store = Goods{}
+	if err := g.CanPlay(Hex{Q: 2}, City); !errors.Is(err, ErrCantAfford) {
+		t.Errorf("with an empty store: %v, want ErrCantAfford", err)
+	}
+}
+
+func TestAHamletCostsNoStoneAndMountainsStay(t *testing.T) {
+	g := startedGame() // a hamlet at the middle, a field east, a forest west
+	g.board.Place(Hex{R: 1}, Mountain)
+	g.hand = []TileType{City, City}
+	g.store = HamletCost // no stone at all
+	far := Hex{Q: 2, R: -2}
+	if !g.FoundsSettlement(far) || g.PlayCost(far, City) != HamletCost {
+		t.Fatalf("a city away from the hamlet costs %v, want %v", g.PlayCost(far, City), HamletCost)
+	}
+	if err := g.CanPlay(Hex{R: -1}, City); !errors.Is(err, ErrCantAfford) {
+		t.Errorf("growing the hamlet with no stone: %v, want ErrCantAfford", err)
+	}
+	if err := g.CanPlay(Hex{R: 1}, City); !errors.Is(err, ErrMountain) {
+		t.Errorf("building over a mountain: %v, want ErrMountain", err)
+	}
+	if err := g.Place(Hex{Q: 2, R: -1}, City); err != nil {
+		t.Fatalf("founding a hamlet with no stone: %v", err)
+	}
+	if !g.Store().IsZero() {
+		t.Errorf("store %v after paying for the hamlet", g.Store())
+	}
+}
