@@ -3,6 +3,7 @@ package ui
 import (
 	"fmt"
 	"image"
+	"image/color"
 	"slices"
 
 	"github.com/hajimehoshi/ebiten/v2"
@@ -128,28 +129,55 @@ func (hv *handView) Draw(screen *ebiten.Image, store core.Goods) {
 		cx := x + w/2
 		hv.art.drawWhole(screen, t, core.Hex{Q: i, R: 50}, dp(cx), dp(y+76), disp.s)
 		drawCentered(screen, t.String(), hv.fonts.small, cx, y+h-40, colorText)
-		cost, clr := "free", colorTextMuted
-		if c := core.Cost(t); !c.IsZero() {
-			cost, clr = shortGoods(c), colorText
+		if c := core.Cost(t); c.IsZero() {
+			drawCentered(screen, "free", hv.fonts.small, cx, y+h-16, colorTextMuted)
+		} else {
+			clr := colorText
 			if !store.Covers(c) {
 				clr = colorCantAfford
 			}
+			drawCostChips(screen, hv.fonts.small, c, cx, y+h-16, clr)
 		}
-		drawCentered(screen, cost, hv.fonts.small, cx, y+h-16, clr)
 		drawCentered(screen, fmt.Sprint(i+1), hv.fonts.small, x+14, y+14, colorTextMuted)
 	}
 }
 
-// shortGoods writes goods compactly, like "3 grain 3 wood".
-func shortGoods(g core.Goods) string {
-	s := ""
+// resourceColors are the chip colors of each resource, as on the rules
+// sheet.
+var resourceColors = [...]color.RGBA{
+	core.ResGrain:    {0xe1, 0xbf, 0x5e, 0xff},
+	core.ResWood:     {0x7a, 0xa0, 0x57, 0xff},
+	core.ResStone:    {0xb5, 0xac, 0xa2, 0xff},
+	core.ResFlour:    {0xf6, 0xf1, 0xe4, 0xff},
+	core.ResCharcoal: {0x3b, 0x32, 0x28, 0xff},
+}
+
+// drawCostChips draws a cost as a row of resource chips, each a colored
+// dot and a count, centered on (x, y) in design units.
+func drawCostChips(dst *ebiten.Image, face fontFace, g core.Goods, x, y float64, clr color.Color) {
+	const dot, gap = 7.0, 10.0
+	type chip struct {
+		r core.Resource
+		n string
+		w float64
+	}
+	var chips []chip
+	total := 0.0
 	for _, r := range core.Resources() {
 		if g[r] > 0 {
-			if s != "" {
-				s += " "
-			}
-			s += fmt.Sprintf("%d %s", g[r], r)
+			n := fmt.Sprint(g[r])
+			c := chip{r, n, 2*dot + 4 + measure(n, face)}
+			chips = append(chips, c)
+			total += c.w
 		}
 	}
-	return s
+	total += gap * float64(len(chips)-1)
+	flat := pen{dst: dst, u: 1, sy: 1}
+	cx := x - total/2
+	for _, c := range chips {
+		flat.circle(dp(cx+dot), dp(y), dp(dot+1), colorButtonEdge)
+		flat.circle(dp(cx+dot), dp(y), dp(dot), resourceColors[c.r])
+		drawCentered(dst, c.n, face, cx+2*dot+4+measure(c.n, face)/2, y, clr)
+		cx += c.w + gap
+	}
 }

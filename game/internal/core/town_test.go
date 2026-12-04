@@ -3,7 +3,7 @@ package core
 import "testing"
 
 // grow places the given town centres in order, each with the cities around
-// it, so they become town centres in that order of age.
+// it, and upgrades them, so they become town centres in that order of age.
 func grow(b *Board, centres ...Hex) {
 	for _, c := range centres {
 		if _, ok := b.At(c); !ok {
@@ -14,6 +14,7 @@ func grow(b *Board, centres ...Hex) {
 				b.Place(n, City)
 			}
 		}
+		b.Upgrade(c)
 	}
 }
 

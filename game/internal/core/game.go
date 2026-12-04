@@ -16,6 +16,10 @@ var (
 	ErrNotInHand   = errors.New("that tile is not in the hand")
 	ErrCantAfford  = errors.New("the store doesn't hold enough to pay for it")
 	ErrNotFed      = errors.New("a settlement only grows when its needs are met")
+	ErrUpgraded    = errors.New("that tile is already upgraded")
+	ErrNoUpgrade   = errors.New("a mountain has no upgrade")
+	ErrNotWorked   = errors.New("only land next to a settlement can be upgraded")
+	ErrNotRinged   = errors.New("a town centre needs city tiles on all six sides")
 )
 
 // HandSize is how many cards the hand is filled up to at the end of a
@@ -26,7 +30,7 @@ const HandSize = 5
 var startingHand = []TileType{Grain, Grain, Forest, Forest, City}
 
 // startingStore is what the player starts with.
-var startingStore = Goods{ResGrain: 3, ResWood: 3}
+var startingStore = Goods{ResGrain: 2, ResWood: 2, ResStone: 1} // one city
 
 // deck says how often each card is drawn. The deck never runs out.
 var deck = []struct {
@@ -38,9 +42,52 @@ var deck = []struct {
 // the player can never get stuck.
 func Cost(t TileType) Goods {
 	if t == City {
-		return Goods{ResGrain: 3, ResWood: 3}
+		return Goods{ResGrain: 2, ResWood: 2, ResStone: 1}
 	}
 	return Goods{}
+}
+
+// UpgradeName names what a card of type t upgrades its own kind of tile
+// to, or "" if it can't.
+func UpgradeName(t TileType) string {
+	switch t {
+	case Grain:
+		return "Windmill"
+	case Forest:
+		return "Charcoal kiln"
+	case City:
+		return "Town centre"
+	}
+	return ""
+}
+
+// UpgradeCost returns what upgrading a tile of type t costs.
+func UpgradeCost(t TileType) Goods {
+	switch t {
+	case Grain:
+		return Goods{ResWood: 2, ResStone: 1}
+	case Forest:
+		return Goods{ResStone: 2}
+	case City:
+		return Goods{ResStone: 3, ResFlour: 2}
+	}
+	return Goods{}
+}
+
+// IsUpgrade reports whether playing a card at h would upgrade the tile
+// there rather than place a new one.
+func (g *Game) IsUpgrade(h Hex) bool {
+	_, ok := g.board.At(h)
+	return ok
+}
+
+// PlayCost returns what playing a card of type t at h costs: an upgrade's
+// cost on a placed tile, otherwise the card's.
+func (g *Game) PlayCost(h Hex, t TileType) Goods {
+	if g.IsUpgrade(h) {
+		return UpgradeCost(t)
+	}
+	return Cost(t)
 }
 
 // Game is the pure game state.
@@ -105,9 +152,20 @@ func (g *Game) checkSpot(h Hex) error {
 }
 
 // CanPlay reports why a card of type t can't be played at h, or nil if it
-// can: the spot must be free and touch the land, the store must pay for
-// it, and a city tile can only join settlements that are fed.
+// can.
+//
+// On a free spot the card places a new tile: the spot must touch the land,
+// the store must pay for it, and a city tile can only join settlements
+// that are fed.
+//
+// On a tile of its own kind the card upgrades it: a field next to a
+// settlement to a windmill, a forest next to one to a charcoal kiln, and a
+// city ringed by cities to a town centre (only while its settlement is
+// fed). Each tile is upgraded once, and the store must pay for it.
 func (g *Game) CanPlay(h Hex, t TileType) error {
+	if g.IsUpgrade(h) {
+		return g.checkUpgrade(h, t)
+	}
 	if err := g.checkSpot(h); err != nil {
 		return err
 	}
@@ -115,19 +173,49 @@ func (g *Game) CanPlay(h Hex, t TileType) error {
 		return ErrCantAfford
 	}
 	if t == City {
-		// The card is paid for first, so what it costs can't feed anyone.
-		e := g.board.Economy()
-		e.FeedFrom(g.store.Sub(Cost(t)))
-		for _, n := range h.Neighbors() {
-			if s, ok := e.SettlementOf(n); ok && !s.Fed {
-				return ErrNotFed
-			}
+		nb := h.Neighbors()
+		return g.checkFed(Cost(t), nb[:]...)
+	}
+	return nil
+}
+
+func (g *Game) checkUpgrade(h Hex, t TileType) error {
+	at, _ := g.board.At(h)
+	switch {
+	case at != t:
+		return ErrOccupied
+	case UpgradeName(t) == "":
+		return ErrNoUpgrade
+	case g.board.Upgraded(h):
+		return ErrUpgraded
+	case t == City && !g.board.IsRinged(h):
+		return ErrNotRinged
+	case t != City && g.board.Homesteads()[h].Trade != Croft:
+		return ErrNotWorked
+	case !g.store.Covers(UpgradeCost(t)):
+		return ErrCantAfford
+	case t == City:
+		return g.checkFed(UpgradeCost(t), h)
+	}
+	return nil
+}
+
+// checkFed returns ErrNotFed if any settlement at the given hexes would go
+// hungry once cost is paid: what the card costs can't feed anyone.
+func (g *Game) checkFed(cost Goods, at ...Hex) error {
+	e := g.board.Economy()
+	e.FeedFrom(g.store.Sub(cost))
+	for _, h := range at {
+		if s, ok := e.SettlementOf(h); ok && !s.Fed {
+			return ErrNotFed
 		}
 	}
 	return nil
 }
 
-// Place plays a card of type t from the hand at h, paying its cost.
+// Place plays a card of type t from the hand at h, paying its cost: it
+// places a new tile on a free spot, or upgrades a tile of its own kind
+// (see CanPlay).
 func (g *Game) Place(h Hex, t TileType) error {
 	i := slices.Index(g.hand, t)
 	if i < 0 {
@@ -136,10 +224,19 @@ func (g *Game) Place(h Hex, t TileType) error {
 	if err := g.CanPlay(h, t); err != nil {
 		return err
 	}
-	g.store = g.store.Sub(Cost(t))
-	g.board.Place(h, t)
+	g.store = g.store.Sub(g.PlayCost(h, t))
+	g.play(g.board, h, t)
 	g.hand = slices.Delete(g.hand, i, i+1)
 	return nil
+}
+
+// play puts a card of type t at h on b: a new tile, or an upgrade.
+func (g *Game) play(b *Board, h Hex, t TileType) {
+	if _, ok := b.At(h); ok {
+		b.Upgrade(h)
+	} else {
+		b.Place(h, t)
+	}
 }
 
 // Economy works out the coming round as the board and store stand: hungry
@@ -154,8 +251,8 @@ func (g *Game) Economy() Economy {
 // store once the card is paid for, and the coming round on the new board.
 func (g *Game) Preview(h Hex, t TileType) (Economy, Goods) {
 	b := g.board.Clone()
-	b.Place(h, t)
-	store := g.store.Sub(Cost(t))
+	store := g.store.Sub(g.PlayCost(h, t))
+	g.play(b, h, t)
 	e := b.Economy()
 	e.FeedFrom(store)
 	return e, store

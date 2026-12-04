@@ -6,8 +6,9 @@ import (
 	"slices"
 )
 
-// Towns grow in milestones. A city ringed by cities on all six sides is a
-// town centre (see IsTown), and neighboring centres make up one town. The
+// Towns grow in milestones. A city ringed by cities on all six sides can
+// be upgraded to a town centre (see IsTown), and neighboring centres make
+// up one town. The
 // more centres a town has, the more it builds:
 //
 //	1 centre     market town (köping): a church, an inn and a general store

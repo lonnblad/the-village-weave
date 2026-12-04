@@ -5,9 +5,9 @@ import "testing"
 func TestLandFeedsTheClosestSettlementAndRoadsShareTheRest(t *testing.T) {
 	b := NewBoard()
 	b.Place(Hex{}, City)
-	b.Place(Hex{Q: 1}, Forest) // worked from a homestead: 2 wood, to the first
+	b.Place(Hex{Q: 1}, Forest) // worked from a homestead: 3 wood, to the first
 	b.Place(Hex{Q: -1}, Grain) // 2 grain, to the first
-	b.Place(Hex{Q: 2}, Forest) // 2 wood, to the second (one step away)
+	b.Place(Hex{Q: 2}, Forest) // 3 wood, to the second (one step away)
 	b.Place(Hex{Q: 3}, City)
 	e := b.Economy()
 	if len(e.Settlements) != 2 {
@@ -18,16 +18,16 @@ func TestLandFeedsTheClosestSettlementAndRoadsShareTheRest(t *testing.T) {
 	}
 	first, second := e.Settlements[0], e.Settlements[1]
 	// The first hamlet needs 1 grain; its spare grain goes down the road.
-	if want := (Goods{ResGrain: 1, ResWood: 2}); first.Got != want {
+	if want := (Goods{ResGrain: 1, ResWood: 3}); first.Got != want {
 		t.Errorf("first got %v, want %v", first.Got, want)
 	}
-	if want := (Goods{ResGrain: 1, ResWood: 2}); second.Got != want {
+	if want := (Goods{ResGrain: 1, ResWood: 3}); second.Got != want {
 		t.Errorf("second got %v, want %v", second.Got, want)
 	}
 	if !first.Fed || !second.Fed || e.Points != 2 {
 		t.Errorf("fed %v %v, points %d", first.Fed, second.Fed, e.Points)
 	}
-	if want := (Goods{ResWood: 2}); e.Surplus != want {
+	if want := (Goods{ResWood: 4}); e.Surplus != want {
 		t.Errorf("surplus %v, want %v", e.Surplus, want)
 	}
 }

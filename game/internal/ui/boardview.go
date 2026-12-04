@@ -27,9 +27,10 @@ const (
 type hoverKind int
 
 const (
-	hoverNone hoverKind = iota
-	hoverTile           // over a placed tile
-	hoverOpen           // over a free spot where a tile may go
+	hoverNone    hoverKind = iota
+	hoverTile              // over a placed tile
+	hoverOpen              // over a free spot where a tile may go
+	hoverUpgrade           // over a tile of the chosen card's kind, to upgrade it
 )
 
 // boardView shows the board on a lake, with the hand of cards below.
@@ -73,6 +74,12 @@ type boardView struct {
 	// What placing it would lead to, when it can go there.
 	previewEcon  *core.Economy
 	previewStore core.Goods
+
+	// The tiles the chosen card can upgrade right now, worked out when the
+	// choice or the game changes.
+	upgradable    []core.Hex
+	upgradableFor core.TileType
+	upgradableOK  bool
 }
 
 func newBoardView(f *fonts, g *core.Game) *boardView {
@@ -94,6 +101,27 @@ func (v *boardView) changed() {
 	v.econ = v.game.Economy()
 	v.hand.setCards(v.game.Hand())
 	v.preview, v.previewEcon = nil, nil
+	v.upgradableOK = false
+}
+
+// updateUpgradable finds the tiles the chosen card can upgrade.
+func (v *boardView) updateUpgradable(t core.TileType, selected bool) {
+	if !selected {
+		v.upgradable, v.upgradableOK = nil, false
+		return
+	}
+	if v.upgradableOK && v.upgradableFor == t {
+		return
+	}
+	v.upgradable, v.upgradableFor, v.upgradableOK = nil, t, true
+	if core.UpgradeName(t) == "" {
+		return
+	}
+	for _, pt := range v.game.Board().Tiles() {
+		if pt.Type == t && v.game.CanPlay(pt.Hex, t) == nil {
+			v.upgradable = append(v.upgradable, pt.Hex)
+		}
+	}
 }
 
 func (v *boardView) say(s string) { v.toast, v.toastLeft = s, 240 }
@@ -128,9 +156,14 @@ func (v *boardView) endRound() {
 func (v *boardView) whyNot(h core.Hex, t core.TileType, err error) string {
 	switch {
 	case errors.Is(err, core.ErrCantAfford):
-		return fmt.Sprintf("%s costs %s, and the store has %s", t, core.Cost(t), v.game.Store())
+		what := t.String()
+		if v.game.IsUpgrade(h) {
+			what = "A " + strings.ToLower(core.UpgradeName(t))
+		}
+		return fmt.Sprintf("%s costs %s, and the store has %s", what, v.game.PlayCost(h, t), v.game.Store())
 	case errors.Is(err, core.ErrNotFed):
-		for _, n := range h.Neighbors() {
+		nb := h.Neighbors()
+		for _, n := range append([]core.Hex{h}, nb[:]...) {
 			if s, ok := v.econ.SettlementOf(n); ok && !s.Fed {
 				return fmt.Sprintf("The %s must be fed to grow: it lacks %s", strings.ToLower(s.Level), s.Lacks())
 			}
@@ -198,7 +231,11 @@ func (v *boardView) Update() (sceneID, error) {
 	}
 
 	t, selected := v.hand.selectedType()
-	if v.hoverKind == hoverOpen && selected {
+	v.updateUpgradable(t, selected)
+	if at, ok := v.game.Board().At(v.hovered); v.hoverKind == hoverTile && selected && ok && at == t && core.UpgradeName(t) != "" {
+		v.hoverKind = hoverUpgrade
+	}
+	if (v.hoverKind == hoverOpen || v.hoverKind == hoverUpgrade) && selected {
 		if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) {
 			if err := v.game.Place(v.hovered, t); err != nil {
 				v.say(v.whyNot(v.hovered, t, err))
@@ -210,7 +247,11 @@ func (v *boardView) Update() (sceneID, error) {
 		}
 		if v.preview == nil || v.previewAt != v.hovered || v.previewFor != t {
 			v.preview = v.game.Board().Clone()
-			v.preview.Place(v.hovered, t)
+			if v.hoverKind == hoverUpgrade {
+				v.preview.Upgrade(v.hovered)
+			} else {
+				v.preview.Place(v.hovered, t)
+			}
 			v.previewAt, v.previewFor = v.hovered, t
 			v.playErr = v.game.CanPlay(v.hovered, t)
 			v.previewEcon = nil
@@ -301,11 +342,17 @@ func (v *boardView) Draw(screen *ebiten.Image) {
 		for _, pt := range tiles {
 			cx, cy := l.center(pt.Hex)
 			alpha := 1.0
-			if v.preview != nil && pt.Hex == v.previewAt {
+			if v.preview != nil && pt.Hex == v.previewAt && v.hoverKind == hoverOpen {
 				alpha = 0.85
 			}
 			v.tiles.draw(screen, layer, pt.Type, pt.Hex, linksFor(board, facts, pt.Hex), cx, cy, v.scale(), alpha)
 		}
+	}
+
+	// Tiles the chosen card can upgrade.
+	for _, h := range v.upgradable {
+		cx, cy := l.center(h)
+		strokePath(screen, hexTopPath(cx, cy, l.size*0.9, tileSquash), float32(3*px), colorUpgradeEdge)
 	}
 
 	label, detail := "", ""
@@ -332,11 +379,19 @@ func (v *boardView) Draw(screen *ebiten.Image) {
 			strokePath(screen, hexTopPath(cx, cy, l.size*0.92, tileSquash), float32(2*px), colorSpotEdge)
 			label = "Choose a card to place here"
 		}
+	case hoverUpgrade:
+		cx, cy := l.center(v.hovered)
+		t, _ := v.hand.selectedType()
+		strokePath(screen, hexTopPath(cx, cy, l.size-2*px, tileSquash), float32(4*px), colorHighlight)
+		label, detail = "Upgrade to "+strings.ToLower(core.UpgradeName(t)), "Costs "+core.UpgradeCost(t).String()
+		if v.playErr != nil {
+			label, detail = "Can't upgrade to "+strings.ToLower(core.UpgradeName(t))+" here", v.whyNot(v.hovered, t, v.playErr)
+		}
 	}
 
 	drawCentered(screen,
-		"Pick a card (1–5), then a free spot  ·  Enter: end round  ·  Right-drag / WASD: move  ·  Scroll: zoom  ·  Esc: menu",
-		v.fonts.small, disp.w/2, 22, colorText)
+		"Pick a card (1–5), then a spot or a tile to upgrade  ·  Enter: end round  ·  Right-drag, WASD, scroll: view  ·  Esc: menu",
+		v.fonts.small, float64(menuButton().Min.X-10)/2, 22, colorText) // left of the Menu button
 	if label != "" {
 		v.drawLabel(screen, label, detail, disp.w/2, 70)
 	}
