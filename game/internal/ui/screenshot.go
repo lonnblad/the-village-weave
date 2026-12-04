@@ -10,7 +10,6 @@ import (
 
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
-	"github.com/hajimehoshi/ebiten/v2/vector"
 )
 
 // Screenshots: press F12 or click the camera button in the top-right
@@ -19,7 +18,11 @@ import (
 
 const toastFrames = 180 // how long the "saved" notice stays, at 60 fps
 
-var cameraButton = image.Rect(ScreenWidth-62, 10, ScreenWidth-12, 48)
+// cameraButton returns the button's rectangle, in design units.
+func cameraButton() image.Rectangle {
+	w := int(disp.w)
+	return image.Rect(w-62, 10, w-12, 48)
+}
 
 type screenshotter struct {
 	requested bool
@@ -35,7 +38,7 @@ func (s *screenshotter) update() (clicked bool) {
 	if inpututil.IsKeyJustPressed(ebiten.KeyF12) {
 		s.requested = true
 	}
-	if image.Pt(ebiten.CursorPosition()).In(cameraButton) && inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) {
+	if cursor().In(cameraButton()) && inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) {
 		s.requested = true
 		return true
 	}
@@ -60,28 +63,28 @@ func (s *screenshotter) capture(screen *ebiten.Image) {
 
 // drawOverlay draws the camera button and the latest notice.
 func (s *screenshotter) drawOverlay(screen *ebiten.Image, f *fonts) {
-	r := cameraButton
-	x, y := float32(r.Min.X), float32(r.Min.Y)
-	w, h := float32(r.Dx()), float32(r.Dy())
+	r := cameraButton()
+	x, y, w, h := rectF(r)
 	fill := colorButton
-	if image.Pt(ebiten.CursorPosition()).In(r) {
+	if cursor().In(r) {
 		fill = colorButtonHover
 	}
-	vector.FillRect(screen, x, y, w, h, fill, true)
-	vector.StrokeRect(screen, x, y, w, h, 2, colorButtonEdge, true)
+	fillRect(screen, x, y, w, h, fill)
+	strokeRect(screen, x, y, w, h, 2, colorButtonEdge)
 	// Camera icon.
 	cx, cy := x+w/2, y+h/2+2
-	vector.FillRect(screen, cx-6, cy-13, 12, 5, colorText, true)
-	vector.FillRect(screen, cx-15, cy-9, 30, 19, colorText, true)
-	vector.FillCircle(screen, cx, cy, 7, fill, true)
-	vector.FillCircle(screen, cx, cy, 4, colorText, true)
+	fillRect(screen, cx-6, cy-13, 12, 5, colorText)
+	fillRect(screen, cx-15, cy-9, 30, 19, colorText)
+	fillCircle(screen, cx, cy, 7, fill)
+	fillCircle(screen, cx, cy, 4, colorText)
 
 	if s.toastLeft > 0 {
 		tw := measure(s.toast, f.small) + 24
-		tx := float64(r.Max.X) - tw
-		vector.FillRect(screen, float32(tx), float32(r.Max.Y+8), float32(tw), 30, colorButton, true)
-		vector.StrokeRect(screen, float32(tx), float32(r.Max.Y+8), float32(tw), 30, 1.5, colorButtonEdge, true)
-		drawCentered(screen, s.toast, f.small, tx+tw/2, float64(r.Max.Y)+23, colorText)
+		tx := x + w - tw
+		ty := y + h + 8
+		fillRect(screen, tx, ty, tw, 30, colorButton)
+		strokeRect(screen, tx, ty, tw, 30, 1.5, colorButtonEdge)
+		drawCentered(screen, s.toast, f.small, tx+tw/2, ty+15, colorText)
 	}
 }
 

@@ -1,13 +1,11 @@
 package ui
 
 import (
-	"image"
 	"math"
 	"math/rand/v2"
 
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
-	"github.com/hajimehoshi/ebiten/v2/vector"
 
 	"github.com/lonnblad/the-village-weave/game/internal/core"
 )
@@ -40,7 +38,7 @@ type boardView struct {
 	fonts *fonts
 	game  *core.Game
 	tiles *tileRenderer
-	lake  *ebiten.Image
+	lake  *lake
 	hand  *handView
 
 	zoom, panX, panY float64
@@ -62,7 +60,7 @@ func newBoardView(f *fonts, g *core.Game) *boardView {
 		fonts: f,
 		game:  g,
 		tiles: newTileRenderer(hexSize),
-		lake:  newLake(),
+		lake:  &lake{},
 		hand:  newHandView(f, g.Hand()),
 		zoom:  startZoom,
 		open:  g.OpenSpots(),
@@ -71,11 +69,20 @@ func newBoardView(f *fonts, g *core.Game) *boardView {
 
 func (v *boardView) layout() hexLayout {
 	return hexLayout{
-		size:    hexSize * v.zoom,
+		size:    hexSize * v.scale(),
 		sy:      tileSquash,
-		originX: ScreenWidth/2 + v.panX,
-		originY: ScreenHeight/2 - 55 + v.panY,
+		originX: float64(disp.pw)/2 + v.panX,
+		originY: float64(disp.ph)/2 - dp(55) + v.panY,
 	}
+}
+
+// scale is the size of the board in pixels per tile pixel at zoom 1.
+func (v *boardView) scale() float64 { return v.zoom * disp.s }
+
+// boardCursor returns the mouse position in pixels.
+func boardCursor() (x, y float64) {
+	cx, cy := ebiten.CursorPosition()
+	return float64(cx), float64(cy)
 }
 
 func (v *boardView) Update() (sceneID, error) {
@@ -90,10 +97,9 @@ func (v *boardView) Update() (sceneID, error) {
 	v.hand.Update()
 	v.updateCamera()
 
-	cursor := image.Pt(ebiten.CursorPosition())
 	v.hoverKind = hoverNone
-	if !v.hand.contains(cursor) && !v.dragging {
-		v.hovered = v.layout().hexAt(float64(cursor.X), float64(cursor.Y))
+	if !v.hand.contains(cursor()) && !v.dragging {
+		v.hovered = v.layout().hexAt(boardCursor())
 		switch {
 		case v.boardHas(v.hovered):
 			v.hoverKind = hoverTile
@@ -144,17 +150,18 @@ func (v *boardView) updateCamera() {
 		v.dragging = false
 	}
 
+	speed := dp(panSpeed)
 	if ebiten.IsKeyPressed(ebiten.KeyA) || ebiten.IsKeyPressed(ebiten.KeyArrowLeft) {
-		v.panX += panSpeed
+		v.panX += speed
 	}
 	if ebiten.IsKeyPressed(ebiten.KeyD) || ebiten.IsKeyPressed(ebiten.KeyArrowRight) {
-		v.panX -= panSpeed
+		v.panX -= speed
 	}
 	if ebiten.IsKeyPressed(ebiten.KeyW) || ebiten.IsKeyPressed(ebiten.KeyArrowUp) {
-		v.panY += panSpeed
+		v.panY += speed
 	}
 	if ebiten.IsKeyPressed(ebiten.KeyS) || ebiten.IsKeyPressed(ebiten.KeyArrowDown) {
-		v.panY -= panSpeed
+		v.panY -= speed
 	}
 
 	if _, wheel := ebiten.Wheel(); wheel != 0 {
@@ -170,8 +177,10 @@ func (v *boardView) updateCamera() {
 }
 
 func (v *boardView) Draw(screen *ebiten.Image) {
-	screen.DrawImage(v.lake, nil)
+	v.tiles.newFrame()
+	screen.DrawImage(v.lake.image(), nil)
 	l := v.layout()
+	px := disp.s // line widths scale with the display
 
 	// Free spots, shown while a card is chosen.
 	if _, ok := v.hand.selectedType(); ok {
@@ -181,7 +190,7 @@ func (v *boardView) Draw(screen *ebiten.Image) {
 			}
 			cx, cy := l.center(h)
 			fillPath(screen, hexTopPath(cx, cy, l.size*0.92, tileSquash), colorSpotFill)
-			strokePath(screen, hexTopPath(cx, cy, l.size*0.92, tileSquash), 2, colorSpotEdge)
+			strokePath(screen, hexTopPath(cx, cy, l.size*0.92, tileSquash), float32(2*px), colorSpotEdge)
 		}
 	}
 
@@ -197,7 +206,7 @@ func (v *boardView) Draw(screen *ebiten.Image) {
 			if v.preview != nil && pt.Hex == v.previewAt {
 				alpha = 0.85
 			}
-			v.tiles.draw(screen, layer, pt.Type, pt.Hex, linksFor(board, pt.Hex), cx, cy, v.zoom, alpha)
+			v.tiles.draw(screen, layer, pt.Type, pt.Hex, linksFor(board, pt.Hex), cx, cy, v.scale(), alpha)
 		}
 	}
 
@@ -205,51 +214,69 @@ func (v *boardView) Draw(screen *ebiten.Image) {
 	switch v.hoverKind {
 	case hoverTile:
 		cx, cy := l.center(v.hovered)
-		strokePath(screen, hexTopPath(cx, cy, l.size-2, tileSquash), 4, colorHighlight)
+		strokePath(screen, hexTopPath(cx, cy, l.size-2*px, tileSquash), float32(4*px), colorHighlight)
 		t, _ := v.game.Board().At(v.hovered)
 		label = t.String()
 	case hoverOpen:
 		cx, cy := l.center(v.hovered)
 		if t, ok := v.hand.selectedType(); ok {
-			strokePath(screen, hexTopPath(cx, cy, l.size-2, tileSquash), 4, colorHighlight)
+			strokePath(screen, hexTopPath(cx, cy, l.size-2*px, tileSquash), float32(4*px), colorHighlight)
 			label = "Place " + t.String()
 		} else {
-			strokePath(screen, hexTopPath(cx, cy, l.size*0.92, tileSquash), 2, colorSpotEdge)
+			strokePath(screen, hexTopPath(cx, cy, l.size*0.92, tileSquash), float32(2*px), colorSpotEdge)
 			label = "Choose a card to place here"
 		}
 	}
 
 	drawCentered(screen,
 		"Choose a card (click or 1–4), then click a free spot  ·  Right-drag or WASD: move  ·  Scroll: zoom  ·  Esc: back",
-		v.fonts.small, ScreenWidth/2, 22, colorText)
+		v.fonts.small, disp.w/2, 22, colorText)
 	if label != "" {
-		drawLabel(screen, label, v.fonts.button, ScreenWidth/2, 70)
+		drawLabel(screen, label, v.fonts.button, disp.w/2, 70)
 	}
 	v.hand.Draw(screen)
 }
 
-// drawLabel draws text on a small parchment plate.
+// drawLabel draws text on a small parchment plate, in design units.
 func drawLabel(dst *ebiten.Image, s string, face fontFace, x, y float64) {
 	w := measure(s, face) + 40
-	vector.FillRect(dst, float32(x-w/2), float32(y-22), float32(w), 44, colorButton, true)
-	vector.StrokeRect(dst, float32(x-w/2), float32(y-22), float32(w), 44, 2, colorButtonEdge, true)
+	fillRect(dst, x-w/2, y-22, w, 44, colorButton)
+	strokeRect(dst, x-w/2, y-22, w, 44, 2, colorButtonEdge)
 	drawCentered(dst, s, face, x, y, colorText)
 }
 
-// newLake paints the calm water the board sits on.
-func newLake() *ebiten.Image {
-	img := ebiten.NewImage(ScreenWidth, ScreenHeight)
-	img.Fill(lakeBase)
-	p := pen{dst: img, u: 1, sy: 1}
+// lake is the calm water the board sits on, painted for the window's
+// current size.
+type lake struct {
+	img    *ebiten.Image
+	pw, ph int
+}
+
+func (l *lake) image() *ebiten.Image {
+	if l.img != nil && l.pw == disp.pw && l.ph == disp.ph {
+		return l.img
+	}
+	if l.img != nil {
+		l.img.Deallocate()
+	}
+	l.pw, l.ph = disp.pw, disp.ph
+	l.img = ebiten.NewImage(l.pw, l.ph)
+	l.img.Fill(lakeBase)
+	// Paint in design units; the pattern repeats to fill any shape.
+	p := pen{dst: l.img, u: disp.s, sy: 1}
 	rng := rand.New(rand.NewPCG(7, 7))
-	for range 12 {
-		x, y := rng.Float64()*ScreenWidth, rng.Float64()*ScreenHeight
-		p.ellipse(x, y, 60+rng.Float64()*120, 20+rng.Float64()*40, lakeDeep)
+	for ty := 0.0; ty < disp.h; ty += ScreenHeight {
+		for tx := 0.0; tx < disp.w; tx += ScreenWidth {
+			for range 12 {
+				x, y := tx+rng.Float64()*ScreenWidth, ty+rng.Float64()*ScreenHeight
+				p.ellipse(x, y, 60+rng.Float64()*120, 20+rng.Float64()*40, lakeDeep)
+			}
+			for range 110 {
+				x, y := tx+rng.Float64()*ScreenWidth, ty+rng.Float64()*ScreenHeight
+				w := 10 + rng.Float64()*22
+				p.polyline(2, lakeWave, x, y, x+w/2, y-3, x+w, y)
+			}
+		}
 	}
-	for range 110 {
-		x, y := rng.Float64()*ScreenWidth, rng.Float64()*ScreenHeight
-		l := 10 + rng.Float64()*22
-		p.polyline(2, lakeWave, x, y, x+l/2, y-3, x+l, y)
-	}
-	return img
+	return l.img
 }
