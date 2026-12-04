@@ -87,7 +87,7 @@ func newBoardView(f *fonts, g *core.Game) *boardView {
 // changed brings the view up to date after the game has moved on.
 func (v *boardView) changed() {
 	v.open = v.game.OpenSpots()
-	v.econ = v.game.Board().Economy()
+	v.econ = v.game.Economy()
 	v.hand.setCards(v.game.Hand())
 	v.preview = nil
 }
@@ -104,8 +104,8 @@ func endRoundButton() image.Rectangle {
 func (v *boardView) endRound() {
 	e := v.game.EndRound()
 	msg := fmt.Sprintf("Round %d: +%d points", v.game.Round()-1, e.Points)
-	if !e.Surplus.IsZero() {
-		msg += "  ·  " + e.Surplus.String() + " to the store"
+	if d := e.Surplus.Sub(e.Drawn); !d.IsZero() {
+		msg += "  ·  store " + signedGoods(d)
 	}
 	hungry := 0
 	for _, s := range e.Settlements {
@@ -349,9 +349,9 @@ func (v *boardView) drawRoundPanel(screen *ebiten.Image) {
 	store := v.game.Store()
 	var rows []string
 	for _, r := range core.Resources() {
-		if r <= core.ResStone || store[r] > 0 || v.econ.Surplus[r] > 0 {
-			// What the store holds, and what the round will add.
-			rows = append(rows, fmt.Sprintf("%s  %d (%+d)", r, store[r], v.econ.Surplus[r]))
+		if r <= core.ResStone || store[r] > 0 || v.econ.Balance[r] != 0 {
+			// What the store holds, and what the round adds or lacks.
+			rows = append(rows, fmt.Sprintf("%s  %d (%+d)", r, store[r], v.econ.Balance[r]))
 		}
 	}
 	const x, y, w = 16.0, 46.0, 200.0
@@ -421,9 +421,12 @@ func (v *boardView) groupLabel(b *core.Board, h core.Hex, group []core.Hex) (lab
 			}
 		}
 		detail = "Needs " + strings.Join(needs, " · ")
-		if s.Fed {
+		switch {
+		case s.Fed && !s.FromStore.IsZero():
+			detail += fmt.Sprintf("  —  fed from the store (%s), scores %d a round", s.FromStore, s.Points)
+		case s.Fed:
 			detail += fmt.Sprintf("  —  fed, scores %d a round", s.Points)
-		} else {
+		default:
 			detail += "  —  hungry: lacks " + s.Lacks().String()
 		}
 		return label, detail
@@ -511,4 +514,15 @@ func (l *lake) image() *ebiten.Image {
 		}
 	}
 	return l.img
+}
+
+// signedGoods writes a change in goods, like "+2 wood · -1 grain".
+func signedGoods(g core.Goods) string {
+	var parts []string
+	for _, r := range core.Resources() {
+		if g[r] != 0 {
+			parts = append(parts, fmt.Sprintf("%+d %s", g[r], r))
+		}
+	}
+	return strings.Join(parts, " · ")
 }

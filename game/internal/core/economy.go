@@ -161,6 +161,8 @@ type SettlementEconomy struct {
 	Need  Goods // what it needs
 	Got   Goods // what it had to use: its own yield and what it was sent
 	Fed   bool  // whether every need was met
+	// FromStore is what it took from the store to make up what it lacked.
+	FromStore Goods
 	// Points is what it scores this round: nothing unless it is fed.
 	Points int
 }
@@ -184,6 +186,11 @@ type Economy struct {
 	Serves map[Hex][]int
 	// Surplus is what no settlement needed: it goes to the store.
 	Surplus Goods
+	// Drawn is what hungry settlements took from the store.
+	Drawn Goods
+	// Balance is the surplus less everything the settlements lacked, before
+	// any of it was made up from the store. Negative counts are shortages.
+	Balance Goods
 	// Points is the round's score.
 	Points int
 }
@@ -300,13 +307,41 @@ func (b *Board) Economy() Economy {
 				e.Surplus[r] += spare
 			}
 		}
-		s.Fed = s.Got.Covers(s.Need)
-		if s.Fed {
-			s.Points = len(s.Tiles) * levelPoints(s.Centres)
-			e.Points += s.Points
+		e.Balance = e.Balance.Sub(s.Lacks())
+		if s.Got.Covers(s.Need) {
+			e.feed(s)
 		}
 	}
+	e.Balance = e.Balance.Add(e.Surplus)
 	return e
+}
+
+func (e *Economy) feed(s *SettlementEconomy) {
+	s.Fed = true
+	s.Points = len(s.Tiles) * levelPoints(s.Centres)
+	e.Points += s.Points
+}
+
+// FeedFrom makes up what hungry settlements lack from the store, oldest
+// first, as far as the store and this round's surplus go. A settlement is
+// fed only if all it lacks can be made up; otherwise it takes nothing. The
+// store never goes below zero.
+func (e *Economy) FeedFrom(store Goods) {
+	pool := store.Add(e.Surplus)
+	for i := range e.Settlements {
+		s := &e.Settlements[i]
+		if s.Fed {
+			continue
+		}
+		lack := s.Lacks()
+		if !pool.Covers(lack) {
+			continue
+		}
+		pool = pool.Sub(lack)
+		s.FromStore = lack
+		e.Drawn = e.Drawn.Add(lack)
+		e.feed(s)
+	}
 }
 
 // settlementLinks returns, for each settlement, the other settlements it

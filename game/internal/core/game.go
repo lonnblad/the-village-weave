@@ -115,7 +115,9 @@ func (g *Game) CanPlay(h Hex, t TileType) error {
 		return ErrCantAfford
 	}
 	if t == City {
+		// The card is paid for first, so what it costs can't feed anyone.
 		e := g.board.Economy()
+		e.FeedFrom(g.store.Sub(Cost(t)))
 		for _, n := range h.Neighbors() {
 			if s, ok := e.SettlementOf(n); ok && !s.Fed {
 				return ErrNotFed
@@ -140,12 +142,21 @@ func (g *Game) Place(h Hex, t TileType) error {
 	return nil
 }
 
-// EndRound ends the round: the land yields, the settlements take what they
-// need, fed settlements score, what is left over goes into the store, and
-// the hand is filled up to HandSize again. It returns the round's outcome.
-func (g *Game) EndRound() Economy {
+// Economy works out the coming round as the board and store stand: hungry
+// settlements make up what they lack from the store if it holds enough.
+func (g *Game) Economy() Economy {
 	e := g.board.Economy()
-	g.store = g.store.Add(e.Surplus)
+	e.FeedFrom(g.store)
+	return e
+}
+
+// EndRound ends the round: the land yields, the settlements take what they
+// need (from the store too, if their land falls short), fed settlements
+// score, what is left over goes into the store, and the hand is filled up
+// to HandSize again. It returns the round's outcome.
+func (g *Game) EndRound() Economy {
+	e := g.Economy()
+	g.store = g.store.Add(e.Surplus).Sub(e.Drawn)
 	g.score += e.Points
 	g.round++
 	for len(g.hand) < HandSize {

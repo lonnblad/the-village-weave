@@ -91,6 +91,7 @@ func TestHungrySettlementCantGrow(t *testing.T) {
 	b.Place(Hex{}, City)
 	b.Place(Hex{Q: 1}, Mountain) // stone, but no grain or wood
 	g.board = b
+	g.store = Cost(City) // and nothing saved beyond the card's cost
 	if err := g.CanPlay(Hex{Q: -1}, City); !errors.Is(err, ErrNotFed) {
 		t.Errorf("growing a hungry hamlet: %v, want ErrNotFed", err)
 	}
@@ -154,5 +155,30 @@ func TestBoardCloneIsIndependent(t *testing.T) {
 	}
 	if c.Len() != b.Len()+1 {
 		t.Errorf("clone Len = %d, want %d", c.Len(), b.Len()+1)
+	}
+}
+
+func TestTheStoreFeedsAHungrySettlement(t *testing.T) {
+	g := NewSeeded(1)
+	g.board.Place(Hex{}, City)
+	g.board.Place(Hex{Q: 1}, Grain) // 2 grain, but no wood
+	g.store = Goods{ResWood: 1}
+
+	e := g.Economy()
+	if want := (Goods{ResGrain: 1, ResWood: -1}); e.Balance != want {
+		t.Errorf("balance %v, want %v", e.Balance, want)
+	}
+	if s := e.Settlements[0]; !s.Fed || s.FromStore != (Goods{ResWood: 1}) {
+		t.Errorf("fed %v from the store %v", s.Fed, s.FromStore)
+	}
+	g.EndRound()
+	if want := (Goods{ResGrain: 1}); g.Store() != want || g.Score() != 1 {
+		t.Errorf("store %v, score %d after a round", g.Store(), g.Score())
+	}
+
+	// Now the store is out of wood: hungry, and nothing is taken.
+	e = g.EndRound()
+	if e.Settlements[0].Fed || !e.Drawn.IsZero() || g.Store() != (Goods{ResGrain: 2}) {
+		t.Errorf("fed %v, drew %v, store %v", e.Settlements[0].Fed, e.Drawn, g.Store())
 	}
 }
