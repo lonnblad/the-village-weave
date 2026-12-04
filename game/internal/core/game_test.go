@@ -2,28 +2,26 @@ package core
 
 import (
 	"errors"
+	"slices"
 	"testing"
 )
 
 func TestNewGameHasStarterBoardAndHand(t *testing.T) {
-	g := New()
+	g := NewSeeded(1)
 	if got := g.Board().Len(); got != 19 {
 		t.Fatalf("Board().Len() = %d, want 19", got)
 	}
-	want := []TileType{Forest, Grain, Mountain, City}
-	got := g.Hand()
-	if len(got) != len(want) {
+	want := []TileType{Grain, Grain, Forest, Forest, City}
+	if got := g.Hand(); !slices.Equal(got, want) {
 		t.Fatalf("Hand() = %v, want %v", got, want)
 	}
-	for i := range want {
-		if got[i] != want[i] {
-			t.Fatalf("Hand() = %v, want %v", got, want)
-		}
+	if g.Round() != 1 || g.Score() != 0 || !g.Store().Covers(Cost(City)) {
+		t.Errorf("round %d, score %d, store %v", g.Round(), g.Score(), g.Store())
 	}
 }
 
 func TestPlace(t *testing.T) {
-	g := New()
+	g := NewSeeded(1)
 	spot := Hex{3, -1} // just east of the ring
 	if !g.CanPlace(spot) {
 		t.Fatalf("CanPlace(%v) = false, want true", spot)
@@ -34,13 +32,55 @@ func TestPlace(t *testing.T) {
 	if got, ok := g.Board().At(spot); !ok || got != Forest {
 		t.Fatalf("At(%v) = %v, %v; want Forest, true", spot, got, ok)
 	}
-	if len(g.Hand()) != 4 {
-		t.Errorf("hand has %d cards after placing, want 4 (it never runs out)", len(g.Hand()))
+	if want := []TileType{Grain, Grain, Forest, City}; !slices.Equal(g.Hand(), want) {
+		t.Errorf("hand after placing = %v, want %v", g.Hand(), want)
+	}
+	if g.Store() != startingStore {
+		t.Errorf("a land card cost %v", startingStore.Sub(g.Store()))
+	}
+}
+
+func TestCityCostsAndRoundRefills(t *testing.T) {
+	g := NewSeeded(1)
+	if err := g.Place(Hex{3, -1}, City); err != nil {
+		t.Fatalf("Place city: %v", err)
+	}
+	if want := startingStore.Sub(Cost(City)); g.Store() != want {
+		t.Errorf("store = %v, want %v", g.Store(), want)
+	}
+	// Now there is nothing left to pay for another.
+	g.hand = append(g.hand, City)
+	if err := g.Place(Hex{3, -2}, City); !errors.Is(err, ErrCantAfford) {
+		t.Errorf("second city: %v, want ErrCantAfford", err)
+	}
+
+	before := g.Store()
+	e := g.EndRound()
+	if g.Round() != 2 || len(g.Hand()) != HandSize {
+		t.Errorf("round %d, hand %v", g.Round(), g.Hand())
+	}
+	if g.Store() != before.Add(e.Surplus) || g.Score() != e.Points || e.Points == 0 {
+		t.Errorf("store %v, score %d after a round of %v and %d points", g.Store(), g.Score(), e.Surplus, e.Points)
+	}
+}
+
+func TestHungrySettlementCantGrow(t *testing.T) {
+	g := NewSeeded(1)
+	b := NewBoard()
+	b.Place(Hex{}, City)
+	b.Place(Hex{Q: 1}, Mountain) // stone, but no grain or wood
+	g.board = b
+	if err := g.CanPlay(Hex{Q: -1}, City); !errors.Is(err, ErrNotFed) {
+		t.Errorf("growing a hungry hamlet: %v, want ErrNotFed", err)
+	}
+	// A new hamlet of its own is fine.
+	if err := g.CanPlay(Hex{Q: 2}, City); err != nil {
+		t.Errorf("a new hamlet: %v", err)
 	}
 }
 
 func TestPlaceRejectsBadSpots(t *testing.T) {
-	g := New()
+	g := NewSeeded(1)
 	tests := []struct {
 		name string
 		h    Hex
@@ -62,7 +102,7 @@ func TestPlaceRejectsBadSpots(t *testing.T) {
 }
 
 func TestOpenSpots(t *testing.T) {
-	g := New()
+	g := NewSeeded(1)
 	spots := g.OpenSpots()
 	// Around a full two-ring hexagon lies the third ring: 18 hexes.
 	if len(spots) != 18 {
@@ -73,7 +113,7 @@ func TestOpenSpots(t *testing.T) {
 			t.Errorf("open spot %v at distance %d, want 3", h, d)
 		}
 	}
-	if err := g.Place(spots[0], City); err != nil {
+	if err := g.Place(spots[0], Forest); err != nil {
 		t.Fatal(err)
 	}
 	for _, h := range g.OpenSpots() {
