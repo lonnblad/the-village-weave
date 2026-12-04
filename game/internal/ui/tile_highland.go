@@ -43,13 +43,13 @@ type mountainShape struct {
 	home         bool
 	homeX, homeY float64
 	padH         float64
-	// ctx answers where the tile's roads run, for tinting the terrain.
-	ctx tileCtx
+	// marks are the roads and paths laid on the terrain.
+	marks []groundMark
 }
 
 func newMountainShape(c tileCtx, rng *rand.Rand) mountainShape {
 	n := float64(c.connections())
-	m := mountainShape{same: c.same, linked: n > 0, ctx: c}
+	m := mountainShape{same: c.same, linked: n > 0}
 	if m.linked {
 		m.summit = 0.1 + 0.035*n + rng.Float64()*0.1
 	} else {
@@ -73,6 +73,7 @@ func newMountainShape(c tileCtx, rng *rand.Rand) mountainShape {
 		m.padH = m.height(m.homeX, m.homeY) * 0.7
 		m.home = true
 	}
+	m.marks = c.wayMarks()
 	return m
 }
 
@@ -220,12 +221,6 @@ func (m mountainShape) drawTriangle(p pen, tri [3][2]float64, jitter float64, pa
 		rockiness *= 0.45 // patches of heath and moss on the tops
 	}
 	base := mix(heath, rockMid, rockiness)
-	if m.ctx.hasRoad() {
-		// A road over the mountain: a pale band of trodden gravel.
-		cx, cy := (tri[0][0]+tri[1][0]+tri[2][0])/3, (tri[0][1]+tri[1][1]+tri[2][1])/3
-		d, _, _ := m.ctx.roadDist(cx, cy)
-		base = mix(base, dirt, 0.85*(1-smoothstep((d-0.03)/0.06)))
-	}
 	if m.home {
 		// The quarry's yard of trodden spoil.
 		cx, cy := (tri[0][0]+tri[1][0]+tri[2][0])/3, (tri[0][1]+tri[1][1]+tri[2][1])/3
@@ -244,6 +239,35 @@ func (m mountainShape) drawTriangle(p pen, tri [3][2]float64, jitter float64, pa
 	// A hairline of the same color closes antialiasing gaps between
 	// triangles.
 	flat.polyline(0.8, clr, append(xy, xy[0], xy[1])...)
+
+	// Roads and paths, laid onto the terrain. Every triangle a mark
+	// touches paints it again, so a triangle drawn later over part of a
+	// mark (it lies in front) doesn't cut it.
+	for _, mk := range m.marks {
+		if distToTriangle(mk.x, mk.y, tri) > mk.r {
+			continue
+		}
+		sx, sy := p.pt(mk.x, mk.y)
+		h := m.height(mk.x, mk.y)
+		flat.ellipse(float64(sx), float64(sy)-h*p.u, mk.r*p.u, mk.r*p.u*p.sy, mk.clr)
+	}
+}
+
+// distToTriangle returns how far the point (x, y) is from the triangle, 0
+// inside it.
+func distToTriangle(x, y float64, tri [3][2]float64) float64 {
+	sign := func(a, b [2]float64) float64 { return (b[0]-a[0])*(y-a[1]) - (b[1]-a[1])*(x-a[0]) }
+	s0, s1, s2 := sign(tri[0], tri[1]), sign(tri[1], tri[2]), sign(tri[2], tri[0])
+	if (s0 >= 0 && s1 >= 0 && s2 >= 0) || (s0 <= 0 && s1 <= 0 && s2 <= 0) {
+		return 0
+	}
+	d := math.Inf(1)
+	for i := range 3 {
+		a, b := tri[i], tri[(i+1)%3]
+		px, py := closestOnSegment(x, y, a[0], a[1], b[0], b[1])
+		d = math.Min(d, math.Hypot(x-px, y-py))
+	}
+	return d
 }
 
 func normalize3(x, y, z float64) (float64, float64, float64) {

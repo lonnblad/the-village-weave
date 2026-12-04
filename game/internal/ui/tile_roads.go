@@ -90,6 +90,16 @@ func (c tileCtx) onWay(x, y, margin float64) bool {
 			return true
 		}
 	}
+	if c.hasHome() {
+		line := c.homePathLine()
+		for i := 0; i+1 < len(line); i++ {
+			a, b := line[i], line[i+1]
+			px, py := closestOnSegment(x, y, a[0], a[1], b[0], b[1])
+			if math.Hypot(x-px, y-py) < pathW/2+margin {
+				return true
+			}
+		}
+	}
 	for d, p := range c.way.Path {
 		if !p {
 			continue
@@ -117,6 +127,36 @@ func closestOnSegment(px, py, ax, ay, bx, by float64) (float64, float64) {
 	}
 	t := math.Max(0, math.Min(1, ((px-ax)*dx+(py-ay)*dy)/l2))
 	return ax + t*dx, ay + t*dy
+}
+
+// wayMarks returns the roads and the homestead path on the tile as round
+// marks along them, for laying them onto terrain that isn't flat (see
+// mountainShape.drawTriangle).
+func (c tileCtx) wayMarks() []groundMark {
+	var out []groundMark
+	along := func(line [][2]float64, r, step float64, clr color.Color) {
+		for i := 0; i+1 < len(line); i++ {
+			a, b := line[i], line[i+1]
+			n := int(math.Hypot(b[0]-a[0], b[1]-a[1])/step) + 1
+			for k := range n + 1 {
+				t := float64(k) / float64(n)
+				out = append(out, groundMark{a[0] + (b[0]-a[0])*t, a[1] + (b[1]-a[1])*t, r, clr})
+			}
+		}
+	}
+	if c.hasHome() {
+		along(c.homePathLine(), pathW/2, 0.008, dirt)
+	}
+	for _, line := range c.roadLines() {
+		along(line, roadW/2, 0.012, dirt)
+	}
+	return out
+}
+
+// groundMark is a round patch of color on the ground.
+type groundMark struct {
+	x, y, r float64
+	clr     color.Color
 }
 
 // gravel draws a polyline of road w wide, with wheel ruts when ruts.
@@ -158,7 +198,7 @@ func wayGround(p pen, rng *rand.Rand, c tileCtx, t core.TileType) {
 			if c.way.Road[d] {
 				gravel(p, [][2]float64{{ex * 1.1, ey * 1.1}, {ex * 0.2, ey*0.2 + 0.02}}, roadW, true)
 			} else if c.way.Path[d] {
-				gravel(p, [][2]float64{{ex * 1.1, ey * 1.1}, {ex * 0.3, ey * 0.3}}, pathW, false)
+				gravel(p, [][2]float64{{ex * 1.1, ey * 1.1}, {ex * 0.1, ey*0.1 + 0.02}}, pathW, false) // into the yard
 			}
 		}
 		return

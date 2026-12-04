@@ -118,7 +118,8 @@ Roads come in three widths, each joining the next (see `core/roads.go`):
   joined (settlements and roads) to the nearest settlement not yet joined,
   so new roads branch off old ones and grow into arteries. Fields are cheap
   to cross, forest dearer and mountains a last resort (a pale band on the
-  terrain); roads never cross water or run through another settlement.
+  terrain, laid onto it like the quarry paths); roads never cross water or
+  run through another settlement.
   Through a tile a road makes one smooth bend between its two edges.
 - **Village streets** join the tiles of a settlement, narrower gravel that
   runs on into the town's cobbles.
