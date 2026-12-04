@@ -4,6 +4,7 @@ go_library(
     name = "core",
     srcs = [
         "board.go",
+        "economy.go",
         "game.go",
         "hex.go",
         "homestead.go",
@@ -19,6 +20,7 @@ go_test(
     name = "core_test",
     srcs = [
         "board_test.go",
+        "economy_test.go",
         "game_test.go",
         "hex_test.go",
         "homestead_test.go",

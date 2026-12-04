@@ -1,0 +1,396 @@
+package core
+
+import (
+	"cmp"
+	"fmt"
+	"slices"
+	"strings"
+)
+
+// The economy runs in rounds. Each round every land tile yields its goods
+// to the settlement closest to it (shared equally between settlements at
+// the same distance). A settlement uses what it needs first; what it has
+// left over goes on along the roads to the settlements joined to it,
+// nearest first, to cover what they lack. Whatever no settlement needs
+// goes into the player's store, which pays for the cards they play.
+//
+// A settlement whose needs are all met is fed: it scores points, and only
+// a fed settlement can grow (take another city tile). Needs grow with the
+// settlement (see needs).
+//
+// The numbers are a first guess, meant to be tuned.
+
+// Resource is a kind of goods.
+type Resource uint8
+
+const (
+	ResGrain Resource = iota
+	ResWood
+	ResStone
+	ResFlour
+	ResCharcoal
+	numResources
+)
+
+var resourceNames = [...]string{"grain", "wood", "stone", "flour", "charcoal"}
+
+func (r Resource) String() string { return resourceNames[r] }
+
+// Resources lists every resource, in display order.
+func Resources() []Resource {
+	out := make([]Resource, numResources)
+	for i := range out {
+		out[i] = Resource(i)
+	}
+	return out
+}
+
+// Goods is an amount of each resource.
+type Goods [numResources]int
+
+// Add returns g plus o.
+func (g Goods) Add(o Goods) Goods {
+	for i := range g {
+		g[i] += o[i]
+	}
+	return g
+}
+
+// Sub returns g minus o.
+func (g Goods) Sub(o Goods) Goods {
+	for i := range g {
+		g[i] -= o[i]
+	}
+	return g
+}
+
+// Covers reports whether g holds at least o of every resource.
+func (g Goods) Covers(o Goods) bool {
+	for i := range g {
+		if g[i] < o[i] {
+			return false
+		}
+	}
+	return true
+}
+
+// IsZero reports whether g holds nothing.
+func (g Goods) IsZero() bool { return g == Goods{} }
+
+// String lists the resources g holds, like "2 wood · 1 grain".
+func (g Goods) String() string {
+	var parts []string
+	for _, r := range Resources() {
+		if g[r] != 0 {
+			parts = append(parts, fmt.Sprintf("%d %s", g[r], r))
+		}
+	}
+	if len(parts) == 0 {
+		return "nothing"
+	}
+	return strings.Join(parts, " · ")
+}
+
+func one(r Resource, n int) Goods {
+	var g Goods
+	g[r] = n
+	return g
+}
+
+// Yield returns what the land tile at h produces each round. Land worked
+// from a homestead yields more; a windmill grinds its grain to flour and a
+// charcoal kiln burns its wood to charcoal.
+func (b *Board) yield(h Hex, homes map[Hex]Homestead) Goods {
+	t, ok := b.tiles[h]
+	if !ok {
+		return Goods{}
+	}
+	n := 1
+	home, worked := homes[h]
+	if worked {
+		n = 2
+	}
+	switch home.Trade {
+	case Windmill:
+		return one(ResFlour, 3)
+	case CharcoalKiln:
+		return one(ResCharcoal, 3)
+	}
+	switch t {
+	case Grain:
+		return one(ResGrain, n)
+	case Forest:
+		return one(ResWood, n)
+	case Mountain:
+		return one(ResStone, n)
+	}
+	return Goods{}
+}
+
+// needs returns what a settlement of the given size needs each round,
+// in whole units: every house (city tile) needs a grain and a wood, and in
+// a village a stone as well; every town centre needs a flour, and once
+// there are two or more, a charcoal too.
+func needs(tiles, centres int) Goods {
+	g := Goods{ResGrain: tiles, ResWood: tiles}
+	if tiles >= 3 {
+		g[ResStone] = tiles
+	}
+	g[ResFlour] = centres
+	if centres >= 2 {
+		g[ResCharcoal] = centres
+	}
+	return g
+}
+
+// levelPoints is what each city tile of a fed settlement scores per round.
+func levelPoints(centres int) int {
+	switch {
+	case centres >= 4:
+		return 3
+	case centres >= 1:
+		return 2
+	}
+	return 1
+}
+
+// SettlementEconomy is how one settlement fared in a round.
+type SettlementEconomy struct {
+	Settlement
+	Tiles []Hex // its city tiles
+	Need  Goods // what it needs
+	Got   Goods // what it had to use: its own yield and what it was sent
+	Fed   bool  // whether every need was met
+	// FromStore is what it took from the store to make up what it lacked.
+	FromStore Goods
+	// Points is what it scores this round: nothing unless it is fed.
+	Points int
+}
+
+// Lacks returns what the settlement is short of.
+func (s SettlementEconomy) Lacks() Goods {
+	var g Goods
+	for i := range g {
+		g[i] = max(0, s.Need[i]-s.Got[i])
+	}
+	return g
+}
+
+// Economy is the outcome of one round.
+type Economy struct {
+	// Settlements, oldest first.
+	Settlements []SettlementEconomy
+	// Yield is what each land tile produces, and Serves which settlements
+	// (indexes into Settlements) it goes to.
+	Yield  map[Hex]Goods
+	Serves map[Hex][]int
+	// Surplus is what no settlement needed: it goes to the store.
+	Surplus Goods
+	// Drawn is what hungry settlements took from the store.
+	Drawn Goods
+	// Balance is the surplus less everything the settlements lacked, before
+	// any of it was made up from the store. Negative counts are shortages.
+	Balance Goods
+	// Points is the round's score.
+	Points int
+}
+
+// SettlementOf returns the settlement the city tile at h belongs to.
+func (e Economy) SettlementOf(h Hex) (SettlementEconomy, bool) {
+	for _, s := range e.Settlements {
+		if slices.Contains(s.Tiles, h) {
+			return s, true
+		}
+	}
+	return SettlementEconomy{}, false
+}
+
+// Economy works out a round's production and needs on the board as it is.
+func (b *Board) Economy() Economy {
+	e := Economy{Yield: map[Hex]Goods{}, Serves: map[Hex][]int{}}
+
+	// The settlements, oldest first.
+	group := map[Hex]int{}
+	seen := map[Hex]bool{}
+	for _, pt := range b.Tiles() {
+		if pt.Type != City || seen[pt.Hex] {
+			continue
+		}
+		tiles := b.Cluster(pt.Hex)
+		for _, h := range tiles {
+			seen[h] = true
+		}
+		s, _ := b.SettlementAt(pt.Hex)
+		e.Settlements = append(e.Settlements, SettlementEconomy{Settlement: s, Tiles: tiles})
+	}
+	age := func(s SettlementEconomy) int {
+		oldest := b.order[s.Tiles[0]]
+		for _, h := range s.Tiles {
+			oldest = min(oldest, b.order[h])
+		}
+		return oldest
+	}
+	slices.SortFunc(e.Settlements, func(a, c SettlementEconomy) int { return cmp.Compare(age(a), age(c)) })
+	for i, s := range e.Settlements {
+		for _, h := range s.Tiles {
+			group[h] = i
+		}
+		e.Settlements[i].Need = needs(len(s.Tiles), s.Centres)
+	}
+
+	// Each land tile's yield goes to the closest settlements.
+	homes := b.Homesteads()
+	for _, pt := range b.Tiles() {
+		if pt.Type == City {
+			continue
+		}
+		y := b.yield(pt.Hex, homes)
+		e.Yield[pt.Hex] = y
+		var closest []int
+		best := -1
+		for i, s := range e.Settlements {
+			d := -1
+			for _, h := range s.Tiles {
+				if hd := pt.Hex.Distance(h); d < 0 || hd < d {
+					d = hd
+				}
+			}
+			switch {
+			case best < 0 || d < best:
+				best, closest = d, []int{i}
+			case d == best:
+				closest = append(closest, i)
+			}
+		}
+		if len(closest) == 0 {
+			e.Surplus = e.Surplus.Add(y)
+			continue
+		}
+		e.Serves[pt.Hex] = closest
+		for _, r := range Resources() {
+			share, rest := y[r]/len(closest), y[r]%len(closest)
+			for k, i := range closest {
+				n := share
+				if k < rest {
+					n++ // what doesn't split evenly goes to the oldest first
+				}
+				e.Settlements[i].Got[r] += n
+			}
+		}
+	}
+
+	// Left-overs travel along the roads to settlements that lack them.
+	links := b.settlementLinks(group, len(e.Settlements))
+	for _, r := range Resources() {
+		for i := range e.Settlements {
+			spare := e.Settlements[i].Got[r] - e.Settlements[i].Need[r]
+			for _, j := range links[i] {
+				if spare <= 0 {
+					break
+				}
+				lack := e.Settlements[j].Need[r] - e.Settlements[j].Got[r]
+				if lack <= 0 {
+					continue
+				}
+				n := min(spare, lack)
+				spare -= n
+				e.Settlements[i].Got[r] -= n
+				e.Settlements[j].Got[r] += n
+			}
+		}
+	}
+
+	for i := range e.Settlements {
+		s := &e.Settlements[i]
+		for _, r := range Resources() {
+			if spare := s.Got[r] - s.Need[r]; spare > 0 {
+				e.Surplus[r] += spare
+			}
+		}
+		e.Balance = e.Balance.Sub(s.Lacks())
+		if s.Got.Covers(s.Need) {
+			e.feed(s)
+		}
+	}
+	e.Balance = e.Balance.Add(e.Surplus)
+	return e
+}
+
+func (e *Economy) feed(s *SettlementEconomy) {
+	s.Fed = true
+	s.Points = len(s.Tiles) * levelPoints(s.Centres)
+	e.Points += s.Points
+}
+
+// FeedFrom makes up what hungry settlements lack from the store, oldest
+// first, as far as the store and this round's surplus go. A settlement is
+// fed only if all it lacks can be made up; otherwise it takes nothing. The
+// store never goes below zero.
+func (e *Economy) FeedFrom(store Goods) {
+	pool := store.Add(e.Surplus)
+	for i := range e.Settlements {
+		s := &e.Settlements[i]
+		if s.Fed {
+			continue
+		}
+		lack := s.Lacks()
+		if !pool.Covers(lack) {
+			continue
+		}
+		pool = pool.Sub(lack)
+		s.FromStore = lack
+		e.Drawn = e.Drawn.Add(lack)
+		e.feed(s)
+	}
+}
+
+// settlementLinks returns, for each settlement, the other settlements it
+// is joined to by main roads, nearest first.
+func (b *Board) settlementLinks(group map[Hex]int, n int) [][]int {
+	ways := b.Ways()
+	out := make([][]int, n)
+	for i := range n {
+		dist := map[Hex]int{}
+		var queue []Hex
+		for h, g := range group {
+			if g == i {
+				dist[h] = 0
+				queue = append(queue, h)
+			}
+		}
+		slices.SortFunc(queue, compareHex)
+		reached := map[int]int{}
+		for len(queue) > 0 {
+			h := queue[0]
+			queue = queue[1:]
+			for d, nb := range h.Neighbors() {
+				if !ways[h].Road[d] {
+					continue
+				}
+				if _, seen := dist[nb]; seen {
+					continue
+				}
+				dist[nb] = dist[h] + 1
+				if g, ok := group[nb]; ok && g != i {
+					if _, ok := reached[g]; !ok {
+						reached[g] = dist[nb]
+					}
+					// Carry on through it: its streets join its roads.
+					for _, t := range b.Cluster(nb) {
+						if _, seen := dist[t]; !seen {
+							dist[t] = dist[nb]
+							queue = append(queue, t)
+						}
+					}
+					continue
+				}
+				queue = append(queue, nb)
+			}
+		}
+		for g := range reached {
+			out[i] = append(out[i], g)
+		}
+		slices.SortFunc(out[i], func(a, c int) int { return cmp.Or(cmp.Compare(reached[a], reached[c]), cmp.Compare(a, c)) })
+	}
+	return out
+}

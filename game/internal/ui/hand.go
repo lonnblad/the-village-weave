@@ -3,6 +3,7 @@ package ui
 import (
 	"fmt"
 	"image"
+	"slices"
 
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
@@ -11,7 +12,7 @@ import (
 )
 
 const (
-	cardW, cardH = 124, 146
+	cardW, cardH = 124, 166
 	cardGap      = 18
 	cardRaise    = 16 // how far the selected card lifts
 	cardMargin   = 16 // from the bottom of the screen
@@ -42,6 +43,16 @@ func (hv *handView) selectedType() (core.TileType, bool) {
 }
 
 func (hv *handView) deselect() { hv.selected = -1 }
+
+// setCards shows a new hand, keeping a card of the same type chosen if
+// there still is one, so several of a kind can be placed in a row.
+func (hv *handView) setCards(cards []core.TileType) {
+	t, ok := hv.selectedType()
+	hv.cards, hv.selected, hv.hovered = cards, -1, -1
+	if ok {
+		hv.selected = slices.Index(cards, t)
+	}
+}
 
 func (hv *handView) toggle(i int) {
 	if hv.selected == i {
@@ -92,7 +103,8 @@ func (hv *handView) Update() {
 	}
 }
 
-func (hv *handView) Draw(screen *ebiten.Image) {
+// Draw draws the hand; a card the store can't pay for is shown faded.
+func (hv *handView) Draw(screen *ebiten.Image, store core.Goods) {
 	hv.art.newFrame()
 	for i, t := range hv.cards {
 		r := hv.cardRect(i)
@@ -115,7 +127,29 @@ func (hv *handView) Draw(screen *ebiten.Image) {
 
 		cx := x + w/2
 		hv.art.drawWhole(screen, t, core.Hex{Q: i, R: 50}, dp(cx), dp(y+76), disp.s)
-		drawCentered(screen, t.String(), hv.fonts.small, cx, y+h-18, colorText)
+		drawCentered(screen, t.String(), hv.fonts.small, cx, y+h-40, colorText)
+		cost, clr := "free", colorTextMuted
+		if c := core.Cost(t); !c.IsZero() {
+			cost, clr = shortGoods(c), colorText
+			if !store.Covers(c) {
+				clr = colorCantAfford
+			}
+		}
+		drawCentered(screen, cost, hv.fonts.small, cx, y+h-16, clr)
 		drawCentered(screen, fmt.Sprint(i+1), hv.fonts.small, x+14, y+14, colorTextMuted)
 	}
+}
+
+// shortGoods writes goods compactly, like "3 grain 3 wood".
+func shortGoods(g core.Goods) string {
+	s := ""
+	for _, r := range core.Resources() {
+		if g[r] > 0 {
+			if s != "" {
+				s += " "
+			}
+			s += fmt.Sprintf("%d %s", g[r], r)
+		}
+	}
+	return s
 }

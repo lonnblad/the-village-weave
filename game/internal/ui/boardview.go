@@ -1,9 +1,14 @@
 package ui
 
 import (
+	"errors"
 	"fmt"
+	"image"
+	"image/color"
 	"math"
 	"math/rand/v2"
+	"slices"
+	"strings"
 
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
@@ -33,20 +38,30 @@ const (
 // next to the land to place it. Hovering a free spot with a card chosen
 // previews the result, including how neighboring tiles join up. Drag with
 // the right or middle mouse button (or use WASD / arrow keys) to move
-// around, and scroll to zoom. Esc puts the card back, or returns to the
-// menu.
+// around, and scroll to zoom. Esc puts the card back, or opens the game
+// menu (also the Menu button), where the game can be ended.
+//
+// The round panel in the top-left corner shows the round, the score and
+// the store. End the round with the button in the bottom-right corner (or
+// Enter): the land yields, fed settlements score, and the hand is filled
+// up again. Hovering a tile tells what a settlement needs and gets, or
+// what a piece of land yields and to whom.
 type boardView struct {
 	fonts *fonts
 	game  *core.Game
 	tiles *tileRenderer
 	lake  *lake
 	hand  *handView
+	pause pauseMenu
 
 	zoom, panX, panY float64
 	dragging         bool
 	dragX, dragY     int
 
-	open      []core.Hex // free spots, refreshed after each placement
+	open      []core.Hex   // free spots, refreshed after each placement
+	econ      core.Economy // the round as the board stands, likewise
+	toast     string       // a passing message: a round's outcome, or why a card can't go somewhere
+	toastLeft int          // frames left to show it
 	hovered   core.Hex
 	hoverKind hoverKind
 
@@ -54,6 +69,10 @@ type boardView struct {
 	preview    *core.Board
 	previewAt  core.Hex
 	previewFor core.TileType
+	playErr    error // why the selected card can't go at the hovered spot
+	// What placing it would lead to, when it can go there.
+	previewEcon  *core.Economy
+	previewStore core.Goods
 }
 
 func newBoardView(f *fonts, g *core.Game) *boardView {
@@ -65,7 +84,59 @@ func newBoardView(f *fonts, g *core.Game) *boardView {
 		hand:  newHandView(f, g.Hand()),
 		zoom:  startZoom,
 		open:  g.OpenSpots(),
+		econ:  g.Board().Economy(),
 	}
+}
+
+// changed brings the view up to date after the game has moved on.
+func (v *boardView) changed() {
+	v.open = v.game.OpenSpots()
+	v.econ = v.game.Economy()
+	v.hand.setCards(v.game.Hand())
+	v.preview, v.previewEcon = nil, nil
+}
+
+func (v *boardView) say(s string) { v.toast, v.toastLeft = s, 240 }
+
+// endRoundButton returns the End round button, in design units.
+func endRoundButton() image.Rectangle {
+	const w, h = 190, 56
+	x, y := int(disp.w)-w-20, int(disp.h)-h-cardMargin
+	return image.Rect(x, y, x+w, y+h)
+}
+
+func (v *boardView) endRound() {
+	e := v.game.EndRound()
+	msg := fmt.Sprintf("Round %d: +%d points", v.game.Round()-1, e.Points)
+	if d := e.Surplus.Sub(e.Drawn); !d.IsZero() {
+		msg += "  ·  store " + signedGoods(d)
+	}
+	hungry := 0
+	for _, s := range e.Settlements {
+		if !s.Fed {
+			hungry++
+		}
+	}
+	if hungry > 0 {
+		msg += "  ·  " + plural(hungry, "settlement") + " went hungry"
+	}
+	v.changed()
+	v.say(msg)
+}
+
+// whyNot explains why a card of type t can't be played at h.
+func (v *boardView) whyNot(h core.Hex, t core.TileType, err error) string {
+	switch {
+	case errors.Is(err, core.ErrCantAfford):
+		return fmt.Sprintf("%s costs %s, and the store has %s", t, core.Cost(t), v.game.Store())
+	case errors.Is(err, core.ErrNotFed):
+		for _, n := range h.Neighbors() {
+			if s, ok := v.econ.SettlementOf(n); ok && !s.Fed {
+				return fmt.Sprintf("The %s must be fed to grow: it lacks %s", strings.ToLower(s.Level), s.Lacks())
+			}
+		}
+	}
+	return err.Error()
 }
 
 func (v *boardView) layout() hexLayout {
@@ -87,19 +158,36 @@ func boardCursor() (x, y float64) {
 }
 
 func (v *boardView) Update() (sceneID, error) {
+	if v.pause.open {
+		return v.pause.update(v)
+	}
 	if inpututil.IsKeyJustPressed(ebiten.KeyEscape) {
 		if _, ok := v.hand.selectedType(); ok {
 			v.hand.deselect()
 		} else {
-			return sceneMenu, nil
+			v.pause.open, v.pause.selected = true, 0
+			return stay, nil
 		}
+	}
+	if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) && cursor().In(menuButton()) {
+		v.pause.open, v.pause.selected = true, 0
+		return stay, nil
+	}
+
+	if v.toastLeft > 0 {
+		v.toastLeft--
+	}
+	if inpututil.IsKeyJustPressed(ebiten.KeyEnter) ||
+		(inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) && cursor().In(endRoundButton())) {
+		v.endRound()
+		return stay, nil
 	}
 
 	v.hand.Update()
 	v.updateCamera()
 
 	v.hoverKind = hoverNone
-	if !v.hand.contains(cursor()) && !v.dragging {
+	if !v.hand.contains(cursor()) && !cursor().In(endRoundButton()) && !cursor().In(menuButton()) && !v.dragging {
 		v.hovered = v.layout().hexAt(boardCursor())
 		switch {
 		case v.boardHas(v.hovered):
@@ -112,9 +200,10 @@ func (v *boardView) Update() (sceneID, error) {
 	t, selected := v.hand.selectedType()
 	if v.hoverKind == hoverOpen && selected {
 		if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) {
-			if err := v.game.Place(v.hovered, t); err == nil {
-				v.open = v.game.OpenSpots()
-				v.preview = nil
+			if err := v.game.Place(v.hovered, t); err != nil {
+				v.say(v.whyNot(v.hovered, t, err))
+			} else {
+				v.changed()
 				v.hoverKind = hoverTile
 				return stay, nil
 			}
@@ -123,9 +212,15 @@ func (v *boardView) Update() (sceneID, error) {
 			v.preview = v.game.Board().Clone()
 			v.preview.Place(v.hovered, t)
 			v.previewAt, v.previewFor = v.hovered, t
+			v.playErr = v.game.CanPlay(v.hovered, t)
+			v.previewEcon = nil
+			if v.playErr == nil {
+				e, store := v.game.Preview(v.hovered, t)
+				v.previewEcon, v.previewStore = &e, store
+			}
 		}
 	} else {
-		v.preview = nil
+		v.preview, v.previewEcon = nil, nil
 	}
 	return stay, nil
 }
@@ -183,8 +278,9 @@ func (v *boardView) Draw(screen *ebiten.Image) {
 	l := v.layout()
 	px := disp.s // line widths scale with the display
 
-	// Free spots, shown while a card is chosen.
-	if _, ok := v.hand.selectedType(); ok {
+	// Free spots, shown while a card is chosen, and the middle of an empty
+	// board, so it is clear where to start.
+	if _, ok := v.hand.selectedType(); ok || v.game.Board().Len() == 0 {
 		for _, h := range v.open {
 			if v.preview != nil && h == v.previewAt {
 				continue
@@ -212,7 +308,7 @@ func (v *boardView) Draw(screen *ebiten.Image) {
 		}
 	}
 
-	label := ""
+	label, detail := "", ""
 	switch v.hoverKind {
 	case hoverTile:
 		// The whole group of joined tiles lights up, and the label tells
@@ -220,12 +316,18 @@ func (v *boardView) Draw(screen *ebiten.Image) {
 		b := v.game.Board()
 		group := b.Cluster(v.hovered)
 		drawGroup(screen, l, group, px)
-		label = groupLabel(b, v.hovered, len(group))
+		label, detail = v.groupLabel(b, v.hovered, group)
 	case hoverOpen:
 		cx, cy := l.center(v.hovered)
 		if t, ok := v.hand.selectedType(); ok {
 			strokePath(screen, hexTopPath(cx, cy, l.size-2*px, tileSquash), float32(4*px), colorHighlight)
 			label = "Place " + t.String()
+			if c := core.Cost(t); !c.IsZero() {
+				detail = "Costs " + c.String()
+			}
+			if v.playErr != nil {
+				label, detail = "Can't place "+t.String()+" here", v.whyNot(v.hovered, t, v.playErr)
+			}
 		} else {
 			strokePath(screen, hexTopPath(cx, cy, l.size*0.92, tileSquash), float32(2*px), colorSpotEdge)
 			label = "Choose a card to place here"
@@ -233,12 +335,76 @@ func (v *boardView) Draw(screen *ebiten.Image) {
 	}
 
 	drawCentered(screen,
-		"Choose a card (click or 1–4), then click a free spot  ·  Right-drag or WASD: move  ·  Scroll: zoom  ·  Esc: back",
+		"Pick a card (1–5), then a free spot  ·  Enter: end round  ·  Right-drag / WASD: move  ·  Scroll: zoom  ·  Esc: menu",
 		v.fonts.small, disp.w/2, 22, colorText)
 	if label != "" {
-		drawLabel(screen, label, v.fonts.button, disp.w/2, 70)
+		v.drawLabel(screen, label, detail, disp.w/2, 70)
 	}
-	v.hand.Draw(screen)
+	if v.toastLeft > 0 {
+		v.drawLabel(screen, v.toast, "", disp.w/2, disp.h-cardMargin-cardH-cardRaise-44)
+	}
+	v.drawRoundPanel(screen)
+	v.drawEndRound(screen)
+	v.hand.Draw(screen, v.game.Store())
+	drawMenuButton(screen, v.fonts)
+	if v.pause.open {
+		v.pause.draw(screen, v)
+	}
+}
+
+// drawRoundPanel shows the round, the score, and the store with what the
+// round adds to it or lacks. While a card is about to be placed it shows
+// how that would leave things, with what changes tinted green or red.
+func (v *boardView) drawRoundPanel(screen *ebiten.Image) {
+	store, econ := v.game.Store(), v.econ
+	if v.previewEcon != nil {
+		store, econ = v.previewStore, *v.previewEcon
+	}
+	tint := func(now, then int, normal color.Color) color.Color {
+		switch {
+		case then > now:
+			return colorBetter
+		case then < now:
+			return colorCantAfford
+		}
+		return normal
+	}
+	type row struct {
+		s   string
+		clr color.Color
+	}
+	var rows []row
+	for _, r := range core.Resources() {
+		if r <= core.ResStone || store[r] > 0 || econ.Balance[r] != 0 || v.game.Store()[r] > 0 {
+			// What the store holds, and what the round adds or lacks.
+			// Tinted by how it leaves the store after the round.
+			clr := tint(v.game.Store()[r]+v.econ.Balance[r], store[r]+econ.Balance[r], colorTextMuted)
+			rows = append(rows, row{fmt.Sprintf("%s  %d (%+d)", r, store[r], econ.Balance[r]), clr})
+		}
+	}
+	const x, y, w = 16.0, 46.0, 200.0
+	h := 86 + 26*float64(len(rows))
+	fillRect(screen, x, y, w, h, colorButton)
+	strokeRect(screen, x, y, w, h, 2, colorButtonEdge)
+	drawCentered(screen, fmt.Sprintf("Round %d", v.game.Round()), v.fonts.button, x+w/2, y+24, colorText)
+	drawCentered(screen, fmt.Sprintf("Score %d  ·  %+d a round", v.game.Score(), econ.Points), v.fonts.small, x+w/2, y+54,
+		tint(v.econ.Points, econ.Points, colorText))
+	for i, r := range rows {
+		drawCentered(screen, r.s, v.fonts.small, x+w/2, y+86+26*float64(i), r.clr)
+	}
+}
+
+func (v *boardView) drawEndRound(screen *ebiten.Image) {
+	r := endRoundButton()
+	x, y, w, h := rectF(r)
+	fill := colorButton
+	if cursor().In(r) {
+		fill = colorButtonHover
+	}
+	fillRect(screen, x+4, y+6, w, h, tileShade)
+	fillRect(screen, x, y, w, h, fill)
+	strokeRect(screen, x, y, w, h, 2, colorButtonEdge)
+	drawCentered(screen, "End round", v.fonts.button, x+w/2, y+h/2, colorText)
 }
 
 // drawGroup tints a group of tiles and outlines it as one shape.
@@ -268,22 +434,56 @@ func drawGroup(dst *ebiten.Image, l hexLayout, group []core.Hex, px float64) {
 }
 
 // groupLabel describes the group of tiles that the tile at h belongs to:
-// for a settlement how far it has grown, otherwise its size and the
-// homestead on the tile, if any.
-func groupLabel(b *core.Board, h core.Hex, tiles int) string {
-	if s, ok := b.SettlementAt(h); ok {
-		label := fmt.Sprintf("%s  ·  %s", s.Level, plural(s.Tiles, "city tile"))
+// for a settlement how far it has grown and how it is fed, otherwise its
+// size, the homestead on the tile, if any, and what the whole group yields
+// and to whom.
+func (v *boardView) groupLabel(b *core.Board, h core.Hex, group []core.Hex) (label, detail string) {
+	if s, ok := v.econ.SettlementOf(h); ok {
+		label = fmt.Sprintf("%s  ·  %s", s.Level, plural(s.Settlement.Tiles, "city tile"))
 		if s.Centres > 0 {
 			label += "  ·  " + plural(s.Centres, "town centre")
 		}
-		return label
+		var needs []string
+		for _, r := range core.Resources() {
+			if s.Need[r] > 0 {
+				needs = append(needs, fmt.Sprintf("%s %d/%d", r, s.Got[r], s.Need[r]))
+			}
+		}
+		detail = "Needs " + strings.Join(needs, " · ")
+		switch {
+		case s.Fed && !s.FromStore.IsZero():
+			detail += fmt.Sprintf("  —  fed from the store (%s), scores %d a round", s.FromStore, s.Points)
+		case s.Fed:
+			detail += fmt.Sprintf("  —  fed, scores %d a round", s.Points)
+		default:
+			detail += "  —  hungry: lacks " + s.Lacks().String()
+		}
+		return label, detail
 	}
 	t, _ := b.At(h)
-	label := fmt.Sprintf("%s  ·  %s", t, plural(tiles, "tile"))
+	label = fmt.Sprintf("%s  ·  %s", t, plural(len(group), "tile"))
 	if home, ok := b.Homesteads()[h]; ok {
 		label += "  ·  " + home.Trade.String()
 	}
-	return label
+	var y core.Goods
+	var serves []int
+	for _, g := range group {
+		y = y.Add(v.econ.Yield[g])
+		for _, i := range v.econ.Serves[g] {
+			if !slices.Contains(serves, i) {
+				serves = append(serves, i)
+			}
+		}
+	}
+	switch len(serves) {
+	case 0:
+		detail = "Yields " + y.String() + ", straight to the store"
+	case 1:
+		detail = fmt.Sprintf("Yields %s to the %s", y, strings.ToLower(v.econ.Settlements[serves[0]].Level))
+	default:
+		detail = fmt.Sprintf("Yields %s, to %d settlements", y, len(serves))
+	}
+	return label, detail
 }
 
 func plural(n int, what string) string {
@@ -293,12 +493,20 @@ func plural(n int, what string) string {
 	return fmt.Sprintf("%d %ss", n, what)
 }
 
-// drawLabel draws text on a small parchment plate, in design units.
-func drawLabel(dst *ebiten.Image, s string, face fontFace, x, y float64) {
-	w := measure(s, face) + 40
-	fillRect(dst, x-w/2, y-22, w, 44, colorButton)
-	strokeRect(dst, x-w/2, y-22, w, 44, 2, colorButtonEdge)
-	drawCentered(dst, s, face, x, y, colorText)
+// drawLabel draws text on a small parchment plate, with a line of detail
+// under it if there is one, in design units.
+func (v *boardView) drawLabel(dst *ebiten.Image, s, detail string, x, y float64) {
+	w := max(measure(s, v.fonts.button), measure(detail, v.fonts.small)) + 40
+	h := 44.0
+	if detail != "" {
+		h = 72
+	}
+	fillRect(dst, x-w/2, y-22, w, h, colorButton)
+	strokeRect(dst, x-w/2, y-22, w, h, 2, colorButtonEdge)
+	drawCentered(dst, s, v.fonts.button, x, y, colorText)
+	if detail != "" {
+		drawCentered(dst, detail, v.fonts.small, x, y+30, colorTextMuted)
+	}
 }
 
 // lake is the calm water the board sits on, painted for the window's
@@ -335,4 +543,15 @@ func (l *lake) image() *ebiten.Image {
 		}
 	}
 	return l.img
+}
+
+// signedGoods writes a change in goods, like "+2 wood · -1 grain".
+func signedGoods(g core.Goods) string {
+	var parts []string
+	for _, r := range core.Resources() {
+		if g[r] != 0 {
+			parts = append(parts, fmt.Sprintf("%+d %s", g[r], r))
+		}
+	}
+	return strings.Join(parts, " · ")
 }
