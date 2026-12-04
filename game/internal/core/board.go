@@ -12,6 +12,14 @@ type Board struct {
 	// order[h] is when the tile at h was first placed (0, 1, 2, ...), so
 	// what a town builds can go to its oldest parts and stay put as it grows.
 	order map[Hex]int
+	// since[h] is when the tile at h became what it is: placed, or built
+	// over by a city. clock is the time the next change happens at.
+	since map[Hex]int
+	clock int
+	// work holds who works which land besides the homesteads' own tiles:
+	// the croft each worked field or forest belongs to. It is kept up to
+	// date as the board changes (see settleWork), so it stays put.
+	work map[Hex]Hex
 	// upgraded holds the tiles that have been upgraded: a field to a
 	// windmill, a forest to a charcoal kiln, a city to a town centre.
 	upgraded map[Hex]bool
@@ -45,6 +53,8 @@ func NewBoard() *Board {
 	return &Board{
 		tiles:    make(map[Hex]TileType),
 		order:    make(map[Hex]int),
+		since:    make(map[Hex]int),
+		work:     make(map[Hex]Hex),
 		upgraded: make(map[Hex]bool),
 		roads:    make(map[Hex]Way),
 		linked:   make(map[Hex]bool),
@@ -57,9 +67,12 @@ func (b *Board) Place(h Hex, t TileType) {
 	if _, ok := b.tiles[h]; !ok {
 		b.order[h] = len(b.order)
 	}
+	b.since[h] = b.clock
+	b.clock++
 	b.tiles[h] = t
 	b.cache = nil
 	b.layRoads(h)
+	b.settleWork()
 }
 
 // BuildOver replaces the tile at h with one of type t, as when a town
@@ -159,6 +172,9 @@ func (b *Board) Clone() *Board {
 	return &Board{
 		tiles:    maps.Clone(b.tiles),
 		order:    maps.Clone(b.order),
+		since:    maps.Clone(b.since),
+		clock:    b.clock,
+		work:     maps.Clone(b.work),
 		upgraded: maps.Clone(b.upgraded),
 		roads:    maps.Clone(b.roads),
 		linked:   maps.Clone(b.linked),
