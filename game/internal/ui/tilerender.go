@@ -153,8 +153,12 @@ type tileRenderer struct {
 	rendered int       // tiles rendered this frame
 	current  float64   // the size tiles were last asked for
 	// stepped renders at a few sizes only (see renderSize), so zooming
-	// re-renders tiles less often.
-	stepped bool
+	// re-renders tiles less often. It also draws a map when zoomed out
+	// (see mapView): mapped is whether it last did, and fadeLeft the
+	// frames left of fading from the other look.
+	stepped  bool
+	mapped   bool
+	fadeLeft int
 }
 
 const (
@@ -166,6 +170,8 @@ const (
 	// frame: a loaded game shows hundreds of tiles at once, and rendering
 	// them all in its first frame takes gigabytes of GPU memory.
 	maxRendersPerFrame = 8
+	// fadeFrames is how long the board fades between map and detail.
+	fadeFrames = 15
 	// keepFrames is how long an unused tile image is kept, and
 	// keepCurrentFrames how long one at the size in use is.
 	keepFrames        = 10 * 60
@@ -198,6 +204,9 @@ func (tr *tileRenderer) newFrame() {
 	tr.frame++
 	tr.start = time.Now()
 	tr.rendered = 0
+	if tr.fadeLeft > 0 {
+		tr.fadeLeft--
+	}
 	for res, arts := range tr.sizes {
 		for k, a := range arts {
 			keep := keepFrames
@@ -236,7 +245,23 @@ const (
 // with no image yet, when this frame's renders are used up, is drawn in a
 // later frame.
 func (tr *tileRenderer) draw(dst *ebiten.Image, layer tileLayer, t core.TileType, h core.Hex, links tileLinks, cx, cy, scale, alpha float64) {
-	art, res := tr.get(t, h, links, scale)
+	mapped := tr.mapView(scale)
+	if tr.stepped && mapped != tr.mapped {
+		// Zoomed across mapBelow: fade from the one look to the other.
+		tr.mapped, tr.fadeLeft = mapped, fadeFrames
+	}
+	if tr.fadeLeft > 0 {
+		k := 1 - float64(tr.fadeLeft)/fadeFrames
+		tr.drawArt(dst, layer, t, h, links, cx, cy, scale, alpha, !mapped)
+		tr.drawArt(dst, layer, t, h, links, cx, cy, scale, alpha*k, mapped)
+		return
+	}
+	tr.drawArt(dst, layer, t, h, links, cx, cy, scale, alpha, mapped)
+}
+
+// drawArt draws one layer of a tile, as a map or in detail.
+func (tr *tileRenderer) drawArt(dst *ebiten.Image, layer tileLayer, t core.TileType, h core.Hex, links tileLinks, cx, cy, scale, alpha float64, mapped bool) {
+	art, res := tr.get(t, h, links, scale, mapped)
 	if art == nil {
 		return
 	}
@@ -264,13 +289,13 @@ func (tr *tileRenderer) drawWhole(dst *ebiten.Image, t core.TileType, h core.Hex
 	tr.draw(dst, layerProps, t, h, tileLinks{}, cx, cy, scale, 1)
 }
 
-// get returns the tile's art for drawing at scale, and the scale it was
-// rendered at; nil when it has none and this frame's renders are used up.
-func (tr *tileRenderer) get(t core.TileType, h core.Hex, links tileLinks, scale float64) (*tileArt, float64) {
+// get returns the tile's art for drawing at scale, as a map or in
+// detail, and the scale it was rendered at.
+func (tr *tileRenderer) get(t core.TileType, h core.Hex, links tileLinks, scale float64, mapped bool) (*tileArt, float64) {
 	k := tileKey{t: t, seed: seedFor(h), links: links}
 	want := tr.renderSize(scale)
 	tr.current = want
-	if tr.mapView(scale) {
+	if mapped {
 		return tr.mapAt(k, h, want), want
 	}
 	if a, ok := tr.sizes[want][k]; ok {

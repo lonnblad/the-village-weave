@@ -21,11 +21,17 @@ import (
 //	town      a church among tile-roofed houses
 //
 // Roads, homesteads and the walls round worked land are drawn too, as the
-// things to find one's way by. Map art is cheap, so it also stands in for
+// things to find one's way by; zoomed out furthest, homesteads are left
+// out. Map art is cheap, so it also stands in for
 // a tile whose detailed art isn't rendered yet.
 
-// mapBelow is the zoom below which the board is drawn as a map.
-const mapBelow = 0.45
+const (
+	// mapBelow is the zoom below which the board is drawn as a map.
+	mapBelow = 0.45
+	// homesBelow is the zoom below which the map leaves out homesteads,
+	// a few pixels each by then.
+	homesBelow = 0.25
+)
 
 var mapWall = color.RGBA{0x9b, 0x96, 0x8c, 0xff}
 
@@ -119,7 +125,7 @@ func (tr *tileRenderer) renderMap(t core.TileType, seed uint64, ctx tileCtx, res
 			}
 		}
 	}
-	if ctx.hasHome() {
+	if ctx.hasHome() && res >= homesBelow*disp.s {
 		ex, ey := edgeDir(ctx.home.Dir)
 		mapHouse(up.at(ex*0.5, ey*0.5), faluRed, sod)
 	}
