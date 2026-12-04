@@ -490,13 +490,23 @@ func (v *boardView) Draw(screen *ebiten.Image) {
 	case hoverTile:
 		// The whole group of joined tiles lights up, and the label tells
 		// what it amounts to.
+		// Land is outlined by homestead: each with the tiles it works.
 		b := v.game.Board()
 		group := b.Cluster(v.hovered)
-		drawGroup(screen, l, group, px)
+		if at, _ := b.At(v.hovered); at == core.City {
+			drawGroup(screen, l, group, px)
+		} else {
+			tintGroup(screen, l, group)
+			outlineHomesteads(screen, l, b, v.hovered, px)
+		}
 		label, detail = v.groupLabel(b, v.hovered, group)
 	case hoverOpen:
 		cx, cy := l.center(v.hovered)
 		if t, ok := v.hand.selectedType(); ok {
+			if t != core.City && v.preview != nil {
+				// How the land would be split between the homesteads.
+				outlineHomesteads(screen, l, v.preview, v.hovered, px)
+			}
 			strokePath(screen, hexTopPath(cx, cy, l.size-2*px, tileSquash), float32(4*px), colorHighlight)
 			label = "Place " + t.String()
 			if t == core.City && v.game.FoundsSettlement(v.hovered) {
@@ -515,6 +525,13 @@ func (v *boardView) Draw(screen *ebiten.Image) {
 	case hoverUpgrade:
 		cx, cy := l.center(v.hovered)
 		t, _ := v.hand.selectedType()
+		if t != core.City {
+			b := v.game.Board()
+			if v.preview != nil {
+				b = v.preview
+			}
+			outlineHomesteads(screen, l, b, v.hovered, px)
+		}
 		strokePath(screen, hexTopPath(cx, cy, l.size-2*px, tileSquash), float32(4*px), colorHighlight)
 		label, detail = "Upgrade to "+strings.ToLower(core.UpgradeName(t)), "Costs "+core.UpgradeCost(t).String()
 		if v.playErr != nil {
@@ -627,6 +644,19 @@ func (v *boardView) drawEndRound(screen *ebiten.Image) {
 
 // drawGroup tints a group of tiles and outlines it as one shape.
 func drawGroup(dst *ebiten.Image, l hexLayout, group []core.Hex, px float64) {
+	tintGroup(dst, l, group)
+	outlineGroup(dst, l, group, px)
+}
+
+func tintGroup(dst *ebiten.Image, l hexLayout, group []core.Hex) {
+	for _, h := range group {
+		cx, cy := l.center(h)
+		fillPath(dst, hexTopPath(cx, cy, l.size, tileSquash), colorGroupFill)
+	}
+}
+
+// outlineGroup draws a white line round a group of tiles.
+func outlineGroup(dst *ebiten.Image, l hexLayout, group []core.Hex, px float64) {
 	in := make(map[core.Hex]bool, len(group))
 	for _, h := range group {
 		in[h] = true
@@ -634,20 +664,38 @@ func drawGroup(dst *ebiten.Image, l hexLayout, group []core.Hex, px float64) {
 	flat := pen{dst: dst, u: 1, sy: 1}
 	for _, h := range group {
 		cx, cy := l.center(h)
-		fillPath(dst, hexTopPath(cx, cy, l.size, tileSquash), colorGroupFill)
-	}
-	for _, h := range group {
-		cx, cy := l.center(h)
 		for d, n := range h.Neighbors() {
 			if in[n] {
 				continue
 			}
-			a, b := edgeCorners(d)
+			a, b := edgeCorners((d + l.rot) % 6) // as it shows, turned
 			ax, ay := corner(cx, cy, l.size, tileSquash, a)
 			bx, by := corner(cx, cy, l.size, tileSquash, b)
 			flat.line(ax, ay, bx, by, 4*px, colorHighlight)
 			flat.circle(ax, ay, 2*px, colorHighlight)
 		}
+	}
+}
+
+// outlineHomesteads draws a white line round each homestead in the
+// cluster of land at h on board b, with the tiles it works: how the land
+// is split between the crofts and quarries working it.
+func outlineHomesteads(dst *ebiten.Image, l hexLayout, b *core.Board, h core.Hex, px float64) {
+	worked := b.WorkedBy()
+	by := map[core.Hex][]core.Hex{}
+	var homes []core.Hex
+	for _, c := range b.Cluster(h) {
+		home, ok := worked[c]
+		if !ok {
+			continue
+		}
+		if by[home] == nil {
+			homes = append(homes, home)
+		}
+		by[home] = append(by[home], c)
+	}
+	for _, home := range homes {
+		outlineGroup(dst, l, by[home], px)
 	}
 }
 
