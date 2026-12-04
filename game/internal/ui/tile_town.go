@@ -313,7 +313,7 @@ func lotFits(l townLot, c tileCtx, square bool) bool {
 		if square && x*x+y*y/0.8 < c.squareR()*c.squareR() {
 			return false
 		}
-		if c.hallZone(x, y) || c.nearRoad(x, y, townRoad) {
+		if c.hallZone(x, y) || c.nearRoad(x, y, townRoad) || !c.inTown(x, y, 1.25) {
 			return false
 		}
 	}
@@ -330,29 +330,37 @@ func distToSegment(px, py, ax, ay, bx, by float64) float64 {
 func townGround(p pen, rng *rand.Rand, c tileCtx) {
 	meadowGround(p, rng, meadow, meadowLight, meadowDark, 14)
 
-	// Trodden yards between the houses, out to every town neighbor.
-	var hex []float64
-	for i := range 6 {
-		x, y := cornerDir(i)
-		hex = append(hex, x*1.1, y*1.1)
-	}
-	p.poly(townYard, hex...)
+	// The trodden ground of the town, one smooth shape around its centres
+	// (see townField), with a soft rim where it wears into the grass.
+	p.poly(mix(townYard, meadow, 0.5), c.townOutline(0.8)...)
+	p.poly(townYard, c.townOutline(1)...)
 	for _, pt := range scatter(rng, 26, 1) {
-		p.ellipse(pt[0], pt[1], 0.03+rng.Float64()*0.05, 0.015+rng.Float64()*0.02, dirtDark)
+		if c.inTown(pt[0], pt[1], 1.2) {
+			p.ellipse(pt[0], pt[1], 0.03+rng.Float64()*0.05, 0.015+rng.Float64()*0.02, dirtDark)
+		}
 	}
 
 	// A trodden path along the front of every row of houses, and a narrow
-	// cobbled street where a row is left open.
+	// cobbled street where a row is left open, both ending with a rounded
+	// end well inside the town.
 	kMin := int(math.Floor((c.wy - 1.2) / townRowPitch))
 	kMax := int(math.Ceil((c.wy + 1.2) / townRowPitch))
 	for k := kMin; k <= kMax; k++ {
 		y := float64(k)*townRowPitch - c.wy
 		if c.streetRow(k) {
-			p.rect(-1.2, y-0.1, 2.4, 0.1, cobble)
-			cobbleStones(p, rng, -1.1, y-0.05, 1.1, y-0.05, 0.035)
+			c.townSpans(y-0.05, 1.6, func(x0, x1 float64) {
+				p.line(x0, y-0.05, x1, y-0.05, 0.1, cobble)
+				p.ellipse(x0, y-0.05, 0.05, 0.05, cobble)
+				p.ellipse(x1, y-0.05, 0.05, 0.05, cobble)
+				cobbleStones(p, rng, x0, y-0.05, x1, y-0.05, 0.035)
+			})
 			continue
 		}
-		p.rect(-1.2, y+0.005, 2.4, 0.05, dirt)
+		c.townSpans(y+0.03, 1.4, func(x0, x1 float64) {
+			p.line(x0, y+0.03, x1, y+0.03, 0.05, dirt)
+			p.ellipse(x0, y+0.03, 0.025, 0.025, dirt)
+			p.ellipse(x1, y+0.03, 0.025, 0.025, dirt)
+		})
 	}
 	if c.hasSquare() {
 		sq := c.squareR()
@@ -363,14 +371,7 @@ func townGround(p pen, rng *rand.Rand, c tileCtx) {
 	}
 	hallGround(p, c)
 
-	// A green fringe towards the villages around the town, and kitchen
-	// gardens along edges that face other land. Its inner edge is uneven,
-	// so the town frays out into the green rather than ending at a line.
-	for d := range 6 {
-		if !c.townNear[d] {
-			raggedBand(p, rng, d, c.fringe(d), meadow)
-		}
-	}
+	// Kitchen gardens along edges that face other land.
 	for d := range 6 {
 		if c.same[d] {
 			continue
@@ -381,35 +382,37 @@ func townGround(p pen, rng *rand.Rand, c tileCtx) {
 		}
 	}
 
-	// Village roads come in as dirt tracks, matching the village side of
-	// the edge, and turn into cobbled streets that meet in the middle.
+	// Roads from the hamlets come in as gravel, as wide as on the hamlet's
+	// side of the edge, narrow as they near the town and turn to cobbles
+	// where they enter it, then run on to the square or the nearest street.
 	for d := range 6 {
 		if !c.townRoadTo(d) {
 			continue
 		}
 		ex, ey := edgeDir(d)
 		nx, ny := -ey, ex
-		// The track is as wide as the village's at the edge and narrows
-		// as it enters the town.
-		at := func(t, w float64) (float64, float64) { return ex*t + nx*w, ey*t + ny*w + 0.02 }
-		x0, y0 := at(0.5, -0.05)
-		x1, y1 := at(1.1, -0.075)
-		x2, y2 := at(1.1, 0.075)
-		x3, y3 := at(0.5, 0.05)
-		p.poly(dirt, x0, y0, x1, y1, x2, y2, x3, y3)
-		for _, w := range []float64{-0.03, 0.03} {
-			ax, ay := at(0.7, w)
-			bx, by := at(1.1, w*1.15)
-			p.line(ax, ay, bx, by, 0.008, dirtDark)
-		}
-		// The cobbles start where the track narrows and follow the road's
-		// way to the square or the nearest street.
 		path := c.townRoadPath(d)
-		path[0] = [2]float64{ex * 0.58, ey * 0.58}
-		for i := 1; i < len(path); i++ {
-			a, b := path[i-1], path[i]
+		path[0] = [2]float64{ex * 1.1, ey * 1.1}
+		in, seg := c.townEntry(path)
+		// Gravel from beyond the edge to the town, slightly offset like
+		// the hamlet's tracks.
+		const off = 0.02
+		ax, ay := path[0][0], path[0][1]+off
+		bx, by := in[0], in[1]+off*0.5
+		p.poly(dirt,
+			ax+nx*0.075, ay+ny*0.075, bx+nx*0.055, by+ny*0.055,
+			bx-nx*0.055, by-ny*0.055, ax-nx*0.075, ay-ny*0.075)
+		p.ellipse(bx, by, 0.055, 0.04, dirt)
+		for _, w := range []float64{-0.03, 0.03} {
+			p.line(ax+nx*w, ay+ny*w, bx+nx*w*0.8, by+ny*w*0.8, 0.008, dirtDark)
+		}
+		// Cobbles from the town's edge inwards.
+		pts := append([][2]float64{in}, path[seg:]...)
+		for i := 1; i < len(pts); i++ {
+			a, b := pts[i-1], pts[i]
 			p.line(a[0], a[1], b[0], b[1], 0.1, cobble)
-			p.circle(b[0], b[1], 0.05, cobble)
+			p.ellipse(a[0], a[1], 0.05, 0.05, cobble)
+			p.ellipse(b[0], b[1], 0.05, 0.05, cobble)
 			cobbleStones(p, rng, a[0], a[1], b[0], b[1], 0.03)
 		}
 	}

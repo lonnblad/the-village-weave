@@ -20,6 +20,7 @@ go_library(
         "tile_highland.go",
         "tile_landmarks.go",
         "tile_town.go",
+        "tile_townshape.go",
         "tile_village.go",
         "tilerender.go",
     ],

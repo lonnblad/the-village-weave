@@ -33,8 +33,11 @@ type:
   takes the villages' roads in from the east, west, north-west and
   south-east: the gravel narrows into cobbled streets lined with houses
   that meet at a small square with a pump. Villages in the other directions
-  join those roads through their neighbors. Towards the villages the town
-  ends in a green fringe. The town's houses stand in rows packed wall to
+  join those roads through their neighbors. The town's yard is one smooth
+  shape drawn from its centres, like drops of water running together, so
+  joined towns share a rounded edge instead of hexagon corners; the
+  village gravel turns to cobbles where it crosses that edge, and the
+  streets and rows stop just inside it. The town's houses stand in rows packed wall to
   wall between the roads. Where towns join, the rows and the narrow
   cobbled streets between them are laid out board-wide, so they carry on
   across the tiles, and every house stays inside its own tile so two tiles
