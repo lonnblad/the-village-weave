@@ -19,36 +19,6 @@ func NewBoard() *Board {
 	return &Board{tiles: make(map[Hex]TileType), order: make(map[Hex]int)}
 }
 
-// NewStarterBoard returns a small landscape of two rings around a village,
-// with tiles of the same type grouped in different shapes: a straight
-// mountain ridge, a triangle of villages, a diagonal run of fields, and
-// smaller forest and mountain groups.
-func NewStarterBoard() *Board {
-	b := NewBoard()
-	const (
-		F = Forest
-		G = Grain
-		M = Mountain
-		C = City
-	)
-	rows := []struct {
-		r, q0 int
-		tiles []TileType
-	}{
-		{-2, 0, []TileType{M, M, M}},
-		{-1, -1, []TileType{F, F, G, F}},
-		{0, -2, []TileType{F, G, C, C, G}},
-		{1, -2, []TileType{M, G, C, F}},
-		{2, -2, []TileType{M, G, F}},
-	}
-	for _, row := range rows {
-		for i, t := range row.tiles {
-			b.Place(Hex{Q: row.q0 + i, R: row.r}, t)
-		}
-	}
-	return b
-}
-
 // Place puts a tile at h, replacing anything already there.
 func (b *Board) Place(h Hex, t TileType) {
 	if _, ok := b.tiles[h]; !ok {

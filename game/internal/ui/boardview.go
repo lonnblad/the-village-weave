@@ -260,8 +260,9 @@ func (v *boardView) Draw(screen *ebiten.Image) {
 	l := v.layout()
 	px := disp.s // line widths scale with the display
 
-	// Free spots, shown while a card is chosen.
-	if _, ok := v.hand.selectedType(); ok {
+	// Free spots, shown while a card is chosen, and the middle of an empty
+	// board, so it is clear where to start.
+	if _, ok := v.hand.selectedType(); ok || v.game.Board().Len() == 0 {
 		for _, h := range v.open {
 			if v.preview != nil && h == v.previewAt {
 				continue

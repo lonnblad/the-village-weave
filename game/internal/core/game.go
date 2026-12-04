@@ -12,6 +12,7 @@ import (
 var (
 	ErrOccupied    = errors.New("there is already a tile there")
 	ErrNotAdjacent = errors.New("a tile must touch the existing land")
+	ErrNotCentre   = errors.New("the first tile goes in the middle")
 	ErrNotInHand   = errors.New("that tile is not in the hand")
 	ErrCantAfford  = errors.New("the store doesn't hold enough to pay for it")
 	ErrNotFed      = errors.New("a settlement only grows when its needs are met")
@@ -52,13 +53,13 @@ type Game struct {
 	rng   *rand.Rand
 }
 
-// New returns a fresh game on the starter board, drawing cards at random.
+// New returns a fresh game on an empty board, drawing cards at random.
 func New() *Game { return NewSeeded(rand.Uint64()) }
 
 // NewSeeded returns a fresh game whose cards are drawn from the given seed.
 func NewSeeded(seed uint64) *Game {
 	return &Game{
-		board: NewStarterBoard(),
+		board: NewBoard(),
 		hand:  slices.Clone(startingHand),
 		store: startingStore,
 		round: 1,
@@ -82,12 +83,18 @@ func (g *Game) Score() int { return g.score }
 func (g *Game) Round() int { return g.round }
 
 // CanPlace reports whether a tile may be placed at h: the hex must be free
-// and touch at least one placed tile.
+// and touch at least one placed tile. The first tile goes in the middle.
 func (g *Game) CanPlace(h Hex) bool { return g.checkSpot(h) == nil }
 
 func (g *Game) checkSpot(h Hex) error {
 	if _, ok := g.board.At(h); ok {
 		return ErrOccupied
+	}
+	if g.board.Len() == 0 {
+		if h != (Hex{}) {
+			return ErrNotCentre
+		}
+		return nil
 	}
 	for _, n := range h.Neighbors() {
 		if _, ok := g.board.At(n); ok {
@@ -165,6 +172,9 @@ func (g *Game) draw() TileType {
 // OpenSpots returns every hex where a tile may be placed, in the same
 // order as Board.Tiles.
 func (g *Game) OpenSpots() []Hex {
+	if g.board.Len() == 0 {
+		return []Hex{{}}
+	}
 	seen := map[Hex]bool{}
 	var out []Hex
 	for _, pt := range g.board.Tiles() {

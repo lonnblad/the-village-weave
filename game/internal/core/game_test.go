@@ -6,10 +6,19 @@ import (
 	"testing"
 )
 
-func TestNewGameHasStarterBoardAndHand(t *testing.T) {
+// startedGame returns a game with a hamlet and some land around it.
+func startedGame() *Game {
 	g := NewSeeded(1)
-	if got := g.Board().Len(); got != 19 {
-		t.Fatalf("Board().Len() = %d, want 19", got)
+	g.board.Place(Hex{}, City)
+	g.board.Place(Hex{Q: 1}, Grain)
+	g.board.Place(Hex{Q: -1}, Forest)
+	return g
+}
+
+func TestNewGameStartsEmpty(t *testing.T) {
+	g := NewSeeded(1)
+	if got := g.Board().Len(); got != 0 {
+		t.Fatalf("Board().Len() = %d, want 0", got)
 	}
 	want := []TileType{Grain, Grain, Forest, Forest, City}
 	if got := g.Hand(); !slices.Equal(got, want) {
@@ -18,11 +27,23 @@ func TestNewGameHasStarterBoardAndHand(t *testing.T) {
 	if g.Round() != 1 || g.Score() != 0 || !g.Store().Covers(Cost(City)) {
 		t.Errorf("round %d, score %d, store %v", g.Round(), g.Score(), g.Store())
 	}
+	if got := g.OpenSpots(); !slices.Equal(got, []Hex{{}}) {
+		t.Errorf("OpenSpots = %v, want just the middle", got)
+	}
+	if err := g.Place(Hex{Q: 1}, Forest); !errors.Is(err, ErrNotCentre) {
+		t.Errorf("first tile off the middle: %v, want ErrNotCentre", err)
+	}
+	if err := g.Place(Hex{}, Forest); err != nil {
+		t.Errorf("first tile in the middle: %v", err)
+	}
+	if got := len(g.OpenSpots()); got != 6 {
+		t.Errorf("%d open spots around the first tile, want 6", got)
+	}
 }
 
 func TestPlace(t *testing.T) {
-	g := NewSeeded(1)
-	spot := Hex{3, -1} // just east of the ring
+	g := startedGame()
+	spot := Hex{Q: 2}
 	if !g.CanPlace(spot) {
 		t.Fatalf("CanPlace(%v) = false, want true", spot)
 	}
@@ -41,8 +62,8 @@ func TestPlace(t *testing.T) {
 }
 
 func TestCityCostsAndRoundRefills(t *testing.T) {
-	g := NewSeeded(1)
-	if err := g.Place(Hex{3, -1}, City); err != nil {
+	g := startedGame()
+	if err := g.Place(Hex{R: 1}, City); err != nil {
 		t.Fatalf("Place city: %v", err)
 	}
 	if want := startingStore.Sub(Cost(City)); g.Store() != want {
@@ -50,7 +71,7 @@ func TestCityCostsAndRoundRefills(t *testing.T) {
 	}
 	// Now there is nothing left to pay for another.
 	g.hand = append(g.hand, City)
-	if err := g.Place(Hex{3, -2}, City); !errors.Is(err, ErrCantAfford) {
+	if err := g.Place(Hex{R: -1}, City); !errors.Is(err, ErrCantAfford) {
 		t.Errorf("second city: %v, want ErrCantAfford", err)
 	}
 
@@ -80,7 +101,7 @@ func TestHungrySettlementCantGrow(t *testing.T) {
 }
 
 func TestPlaceRejectsBadSpots(t *testing.T) {
-	g := NewSeeded(1)
+	g := startedGame()
 	tests := []struct {
 		name string
 		h    Hex
@@ -89,28 +110,28 @@ func TestPlaceRejectsBadSpots(t *testing.T) {
 	}{
 		{"occupied", Hex{0, 0}, Forest, ErrOccupied},
 		{"floating", Hex{9, 9}, Forest, ErrNotAdjacent},
-		{"not in hand", Hex{3, -1}, TileType(99), ErrNotInHand},
+		{"not in hand", Hex{Q: 2}, TileType(99), ErrNotInHand},
 	}
 	for _, tt := range tests {
 		if err := g.Place(tt.h, tt.t); !errors.Is(err, tt.want) {
 			t.Errorf("%s: Place(%v) = %v, want %v", tt.name, tt.h, err, tt.want)
 		}
 	}
-	if g.Board().Len() != 19 {
+	if g.Board().Len() != 3 {
 		t.Errorf("board changed after rejected placements: %d tiles", g.Board().Len())
 	}
 }
 
 func TestOpenSpots(t *testing.T) {
 	g := NewSeeded(1)
+	g.board.Place(Hex{}, City)
 	spots := g.OpenSpots()
-	// Around a full two-ring hexagon lies the third ring: 18 hexes.
-	if len(spots) != 18 {
-		t.Fatalf("len(OpenSpots) = %d, want 18", len(spots))
+	if len(spots) != 6 {
+		t.Fatalf("len(OpenSpots) = %d, want 6", len(spots))
 	}
 	for _, h := range spots {
-		if d := h.Distance(Hex{}); d != 3 {
-			t.Errorf("open spot %v at distance %d, want 3", h, d)
+		if d := h.Distance(Hex{}); d != 1 {
+			t.Errorf("open spot %v at distance %d, want 1", h, d)
 		}
 	}
 	if err := g.Place(spots[0], Forest); err != nil {
@@ -124,7 +145,8 @@ func TestOpenSpots(t *testing.T) {
 }
 
 func TestBoardCloneIsIndependent(t *testing.T) {
-	b := NewStarterBoard()
+	b := NewBoard()
+	b.Place(Hex{}, City)
 	c := b.Clone()
 	c.Place(Hex{5, 5}, City)
 	if _, ok := b.At(Hex{5, 5}); ok {
