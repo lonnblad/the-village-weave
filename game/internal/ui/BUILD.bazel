@@ -18,6 +18,7 @@ go_library(
         "tile_forest.go",
         "tile_grain.go",
         "tile_highland.go",
+        "tile_homestead.go",
         "tile_landmarks.go",
         "tile_town.go",
         "tile_townshape.go",

@@ -4,6 +4,8 @@ import (
 	"image/color"
 	"math"
 	"math/rand/v2"
+
+	"github.com/lonnblad/the-village-weave/game/internal/core"
 )
 
 // Grain: strips of rye on cleared land, typical of a Småland farm. Strips
@@ -52,6 +54,7 @@ func grainGround(p pen, rng *rand.Rand, c tileCtx) {
 			raggedBand(p, rng, d, 0.85, meadow)
 		}
 	}
+	homeGround(p, rng, c, core.Grain, meadow)
 }
 
 func grainObjects(p pen, rng *rand.Rand, c tileCtx) []prop {
@@ -72,6 +75,9 @@ func grainObjects(p pen, rng *rand.Rand, c tileCtx) []prop {
 		for t := 0.04; t < 0.97; t += 0.07 {
 			if rng.Float64() < 0.08 {
 				continue
+			}
+			if c.hasHome() && d == c.home.Dir && t > 0.38 && t < 0.62 {
+				continue // a gap where the homestead's path goes out
 			}
 			x, y := alongEdge(d, t, 0.9+off(t))
 			r := rand.New(rand.NewPCG(rng.Uint64(), 0))
@@ -98,7 +104,7 @@ func grainObjects(p pen, rng *rand.Rand, c tileCtx) []prop {
 			for x := start; x < 1.0; x += 0.2 {
 				y := v + fieldTilt*(x+c.wx) - c.wy
 				n, d := hexNorm(x, y)
-				if n > 0.95 || (!c.same[d] && n > 0.78) {
+				if n > 0.95 || (!c.same[d] && n > 0.78) || c.homeClear(x, y, 0.04) {
 					continue
 				}
 				add(x, y, stookProp)
@@ -107,7 +113,7 @@ func grainObjects(p pen, rng *rand.Rand, c tileCtx) []prop {
 	}
 
 	// A lone field keeps a clearance cairn and a birch in one corner.
-	if c.connections() <= 1 {
+	if c.connections() <= 1 && !c.hasHome() {
 		corner := rng.IntN(6)
 		for c.same[corner] || c.same[(corner+5)%6] {
 			corner = (corner + 1) % 6
@@ -119,6 +125,8 @@ func grainObjects(p pen, rng *rand.Rand, c tileCtx) []prop {
 		r2 := rand.New(rand.NewPCG(rng.Uint64(), 0))
 		add(x+0.08, y-0.04, func(q pen) { birch(q, 0.4, r2) })
 	}
+
+	props = append(props, homeProps(rng, c, core.Grain, p.at)...)
 
 	// Cornflowers and daisies in the margins.
 	for d := range 6 {
