@@ -2,6 +2,7 @@ package core
 
 import (
 	"cmp"
+	"maps"
 	"slices"
 )
 
@@ -213,4 +214,65 @@ func (b *Board) plan(centres []Hex) Town {
 		hall(centres[far], Church)
 	}
 	return t
+}
+
+// Cluster returns the tiles joined to the one at h by tiles of the same
+// type, h's included, in drawing order.
+func (b *Board) Cluster(h Hex) []Hex {
+	t, ok := b.tiles[h]
+	if !ok {
+		return nil
+	}
+	seen := map[Hex]bool{h: true}
+	queue := []Hex{h}
+	for len(queue) > 0 {
+		x := queue[0]
+		queue = queue[1:]
+		for _, n := range x.Neighbors() {
+			if nt, ok := b.tiles[n]; ok && nt == t && !seen[n] {
+				seen[n] = true
+				queue = append(queue, n)
+			}
+		}
+	}
+	out := slices.Collect(maps.Keys(seen))
+	slices.SortFunc(out, compareHex)
+	return out
+}
+
+// Settlement describes a group of joined city tiles.
+type Settlement struct {
+	Level   string // Hamlet, Village, Market town, Town, City or Large town
+	Tiles   int    // city tiles in the group
+	Centres int    // town centres among them
+}
+
+// SettlementAt describes the settlement that the city tile at h is part of.
+// One or two city tiles make a hamlet, three or more a village; once a
+// tile in it is ringed by cities, it is a town, named by its largest town.
+func (b *Board) SettlementAt(h Hex) (Settlement, bool) {
+	if t, ok := b.tiles[h]; !ok || t != City {
+		return Settlement{}, false
+	}
+	tiles := b.Cluster(h)
+	s := Settlement{Level: "Village", Tiles: len(tiles)}
+	if len(tiles) <= 2 {
+		s.Level = "Hamlet"
+	}
+	in := map[Hex]bool{}
+	for _, x := range tiles {
+		in[x] = true
+	}
+	largest := 0
+	for _, town := range b.Towns() {
+		if !in[town.Centres[0]] {
+			continue
+		}
+		s.Centres += len(town.Centres)
+		if len(town.Centres) > largest {
+			largest = len(town.Centres)
+			s.Level = town.Title()
+		}
+	}
+	return s, true
 }

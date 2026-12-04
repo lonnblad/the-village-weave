@@ -172,7 +172,7 @@ func villageObjects(p pen, rng *rand.Rand, c tileCtx) []prop {
 		}
 	}
 	for _, d := range []int{4, 5} { // south-west, south-east
-		road, end := ends[d]
+		end, road := ends[d] // end: the road stops here; road: there is one
 		switch {
 		case road && end && c.near[d] == core.Grain:
 			fence(d, 0.2, 0.42) // with the gate in the gap

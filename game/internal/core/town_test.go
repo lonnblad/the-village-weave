@@ -134,3 +134,29 @@ func TestSeparateTownsEachGetAChurch(t *testing.T) {
 		t.Errorf("sites = %+v", sites)
 	}
 }
+
+func TestSettlementLevels(t *testing.T) {
+	b := NewBoard()
+	b.Place(Hex{}, City)
+	b.Place(Hex{Q: 1}, City)
+	b.Place(Hex{Q: 5}, Forest)
+	if s, _ := b.SettlementAt(Hex{}); s.Level != "Hamlet" || s.Tiles != 2 {
+		t.Errorf("two cities = %+v", s)
+	}
+	b.Place(Hex{Q: 2}, City)
+	if s, _ := b.SettlementAt(Hex{Q: 2}); s.Level != "Village" || s.Tiles != 3 {
+		t.Errorf("three cities = %+v", s)
+	}
+	if _, ok := b.SettlementAt(Hex{Q: 5}); ok {
+		t.Error("a forest is not a settlement")
+	}
+	b = NewBoard()
+	grow(b, Hex{}, Hex{Q: 1})
+	s, _ := b.SettlementAt(Hex{Q: -1}) // a hamlet in the ring
+	if s.Level != "Town" || s.Centres != 2 || s.Tiles != 10 {
+		t.Errorf("town = %+v", s)
+	}
+	if got := len(b.Cluster(Hex{Q: 2, R: -1})); got != 10 {
+		t.Errorf("cluster has %d tiles, want 10", got)
+	}
+}

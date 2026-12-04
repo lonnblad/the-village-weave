@@ -45,6 +45,69 @@ func townGate(d int) bool { return d == 0 || d == 2 || d == 3 || d == 5 }
 // townRoadTo reports whether a road leads in from a village in direction d.
 func (c tileCtx) townRoadTo(d int) bool { return c.same[d] && !c.townNear[d] && townGate(d) }
 
+// townRoadPath returns the way the road from the village in direction d
+// takes through the town, as points from the edge inwards. With a square it
+// runs straight to the square; otherwise it runs in until it meets the
+// nearest of the board-wide cobbled streets, so it joins the town's
+// streets instead of ending among the houses.
+func (c tileCtx) townRoadPath(d int) [][2]float64 {
+	ex, ey := edgeDir(d)
+	edge := [2]float64{ex * sqrt3 / 2, ey * sqrt3 / 2}
+	if c.hasSquare() {
+		return [][2]float64{edge, {0, 0}}
+	}
+	street, ok := c.nearestStreet()
+	if !ok {
+		return [][2]float64{edge, {0, 0}}
+	}
+	if math.Abs(ey) > 0.1 {
+		// A diagonal road crosses the street's line somewhere.
+		t := (street - edge[1]) / -ey
+		if t > 0 {
+			return [][2]float64{edge, {edge[0] - ex*t, street}}
+		}
+	}
+	// A straight east–west road runs in to the middle, then turns into a
+	// short lane to the street.
+	return [][2]float64{edge, {0, 0}, {0, street}}
+}
+
+// nearestStreet returns the y of the cobbled street row nearest the middle
+// of the tile, if it has one.
+func (c tileCtx) nearestStreet() (float64, bool) {
+	best, ok := 0.0, false
+	kMin := int(math.Floor((c.wy - 1.2) / townRowPitch))
+	kMax := int(math.Ceil((c.wy + 1.2) / townRowPitch))
+	for k := kMin; k <= kMax; k++ {
+		if !c.streetRow(k) {
+			continue
+		}
+		// The street is the strip just above the row's line.
+		y := float64(k)*townRowPitch - c.wy - 0.05
+		if !ok || math.Abs(y) < math.Abs(best) {
+			best, ok = y, true
+		}
+	}
+	return best, ok
+}
+
+// nearRoad reports whether (x, y) is within dist of a road through the town.
+func (c tileCtx) nearRoad(x, y, dist float64) bool {
+	for d := range 6 {
+		if !c.townRoadTo(d) {
+			continue
+		}
+		path := c.townRoadPath(d)
+		for i := 1; i < len(path); i++ {
+			a, b := path[i-1], path[i]
+			if distToSegment(x, y, a[0], a[1], b[0], b[1]) < dist {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // hasSquare reports whether the town tile has a market square where the
 // roads from the villages meet. Only a town ringed by villages has one; in
 // a larger town the houses carry on from tile to tile.
@@ -246,14 +309,11 @@ func lotFits(l townLot, c tileCtx, square bool) bool {
 			if x*ex+y*ey > sqrt3/2-c.edgeMargin(d) {
 				return false
 			}
-			if c.townRoadTo(d) && distToSegment(x, y, 0, 0, ex*sqrt3/2, ey*sqrt3/2) < townRoad {
-				return false
-			}
 		}
 		if square && x*x+y*y/0.8 < c.squareR()*c.squareR() {
 			return false
 		}
-		if c.hallZone(x, y) {
+		if c.hallZone(x, y) || c.nearRoad(x, y, townRoad) {
 			return false
 		}
 	}
@@ -304,10 +364,11 @@ func townGround(p pen, rng *rand.Rand, c tileCtx) {
 	hallGround(p, c)
 
 	// A green fringe towards the villages around the town, and kitchen
-	// gardens along edges that face other land.
+	// gardens along edges that face other land. Its inner edge is uneven,
+	// so the town frays out into the green rather than ending at a line.
 	for d := range 6 {
 		if !c.townNear[d] {
-			edgeBand(p, d, c.fringe(d), meadow)
+			raggedBand(p, rng, d, c.fringe(d), meadow)
 		}
 	}
 	for d := range 6 {
@@ -341,8 +402,16 @@ func townGround(p pen, rng *rand.Rand, c tileCtx) {
 			bx, by := at(1.1, w*1.15)
 			p.line(ax, ay, bx, by, 0.008, dirtDark)
 		}
-		p.line(0, 0, ex*0.58, ey*0.58, 0.1, cobble)
-		cobbleStones(p, rng, 0, 0, ex*0.58, ey*0.58, 0.03)
+		// The cobbles start where the track narrows and follow the road's
+		// way to the square or the nearest street.
+		path := c.townRoadPath(d)
+		path[0] = [2]float64{ex * 0.58, ey * 0.58}
+		for i := 1; i < len(path); i++ {
+			a, b := path[i-1], path[i]
+			p.line(a[0], a[1], b[0], b[1], 0.1, cobble)
+			p.circle(b[0], b[1], 0.05, cobble)
+			cobbleStones(p, rng, a[0], a[1], b[0], b[1], 0.03)
+		}
 	}
 }
 
