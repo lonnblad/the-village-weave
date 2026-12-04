@@ -40,8 +40,23 @@ type tileKey struct {
 	t      core.TileType
 	seed   uint64
 	links  tileLinks
-	mapped bool // the map-view art (see tile_map.go)
+	lod    lod  // how much detail the art has
 }
+
+// lod is a level of detail. Zoomed out, a stepped renderer first leaves
+// out the fine line-work (roof tiles, furrows, branches), then draws the
+// board as a map (see tile_map.go).
+type lod uint8
+
+const (
+	lodDetail lod = iota // everything
+	lodSimple            // houses whole, but no fine line-work
+	lodMap               // the map view
+)
+
+// simpleBelow is the zoom below which the board is drawn without fine
+// line-work; below mapBelow it becomes a map.
+const simpleBelow = 0.6
 
 // tileLinks describes how a tile connects to its neighbors. Directions are
 // core.East, core.NorthEast, ...
@@ -154,10 +169,11 @@ type tileRenderer struct {
 	current  float64   // the size tiles were last asked for
 	// stepped renders at a few sizes only (see renderSize), so zooming
 	// re-renders tiles less often. It also draws a map when zoomed out
-	// (see mapView): mapped is whether it last did, and fadeLeft the
-	// frames left of fading from the other look.
+	// and leaves out detail when zoomed out (see lodFor): lod is the level
+	// it last drew at, and fadeLeft the frames left of fading from fadeFrom.
 	stepped  bool
-	mapped   bool
+	lod      lod
+	fadeFrom lod
 	fadeLeft int
 }
 
@@ -245,23 +261,23 @@ const (
 // with no image yet, when this frame's renders are used up, is drawn in a
 // later frame.
 func (tr *tileRenderer) draw(dst *ebiten.Image, layer tileLayer, t core.TileType, h core.Hex, links tileLinks, cx, cy, scale, alpha float64) {
-	mapped := tr.mapView(scale)
-	if tr.stepped && mapped != tr.mapped {
-		// Zoomed across mapBelow: fade from the one look to the other.
-		tr.mapped, tr.fadeLeft = mapped, fadeFrames
+	l := tr.lodFor(scale)
+	if l != tr.lod {
+		// Zoomed across a level: fade from the one look to the other.
+		tr.fadeFrom, tr.lod, tr.fadeLeft = tr.lod, l, fadeFrames
 	}
 	if tr.fadeLeft > 0 {
 		k := 1 - float64(tr.fadeLeft)/fadeFrames
-		tr.drawArt(dst, layer, t, h, links, cx, cy, scale, alpha, !mapped)
-		tr.drawArt(dst, layer, t, h, links, cx, cy, scale, alpha*k, mapped)
+		tr.drawArt(dst, layer, t, h, links, cx, cy, scale, alpha, tr.fadeFrom)
+		tr.drawArt(dst, layer, t, h, links, cx, cy, scale, alpha*k, l)
 		return
 	}
-	tr.drawArt(dst, layer, t, h, links, cx, cy, scale, alpha, mapped)
+	tr.drawArt(dst, layer, t, h, links, cx, cy, scale, alpha, l)
 }
 
-// drawArt draws one layer of a tile, as a map or in detail.
-func (tr *tileRenderer) drawArt(dst *ebiten.Image, layer tileLayer, t core.TileType, h core.Hex, links tileLinks, cx, cy, scale, alpha float64, mapped bool) {
-	art, res := tr.get(t, h, links, scale, mapped)
+// drawArt draws one layer of a tile at level of detail l.
+func (tr *tileRenderer) drawArt(dst *ebiten.Image, layer tileLayer, t core.TileType, h core.Hex, links tileLinks, cx, cy, scale, alpha float64, l lod) {
+	art, res := tr.get(t, h, links, scale, l)
 	if art == nil {
 		return
 	}
@@ -289,13 +305,13 @@ func (tr *tileRenderer) drawWhole(dst *ebiten.Image, t core.TileType, h core.Hex
 	tr.draw(dst, layerProps, t, h, tileLinks{}, cx, cy, scale, 1)
 }
 
-// get returns the tile's art for drawing at scale, as a map or in
-// detail, and the scale it was rendered at.
-func (tr *tileRenderer) get(t core.TileType, h core.Hex, links tileLinks, scale float64, mapped bool) (*tileArt, float64) {
-	k := tileKey{t: t, seed: seedFor(h), links: links}
+// get returns the tile's art for drawing at scale at level of detail l,
+// and the scale it was rendered at.
+func (tr *tileRenderer) get(t core.TileType, h core.Hex, links tileLinks, scale float64, l lod) (*tileArt, float64) {
+	k := tileKey{t: t, seed: seedFor(h), links: links, lod: l}
 	want := tr.renderSize(scale)
 	tr.current = want
-	if mapped {
+	if l == lodMap {
 		return tr.mapAt(k, h, want), want
 	}
 	if a, ok := tr.sizes[want][k]; ok {
@@ -303,13 +319,21 @@ func (tr *tileRenderer) get(t core.TileType, h core.Hex, links tileLinks, scale 
 		return a, want
 	}
 	// Use another size if the budget for this frame is spent, preferring
-	// the closest one, or else the plain stand-in.
+	// the closest one, then the other of detail and simple, or else the
+	// plain stand-in.
 	if !tr.canRender(false) {
+		other := k
+		other.lod = lodDetail + lodSimple - l
 		best, bestRes := (*tileArt)(nil), 0.0
-		for res, arts := range tr.sizes {
-			a, ok := arts[k]
-			if ok && (best == nil || math.Abs(math.Log(res/want)) < math.Abs(math.Log(bestRes/want))) {
-				best, bestRes = a, res
+		for _, k := range []tileKey{k, other} {
+			for res, arts := range tr.sizes {
+				a, ok := arts[k]
+				if ok && (best == nil || math.Abs(math.Log(res/want)) < math.Abs(math.Log(bestRes/want))) {
+					best, bestRes = a, res
+				}
+			}
+			if best != nil {
+				break
 			}
 		}
 		if best != nil {
@@ -353,9 +377,10 @@ func (tr *tileRenderer) canRender(fresh bool) bool {
 // prefetch renders a tile near the screen ahead of time, if the frame
 // has budget left. It reports whether there may be budget for more.
 func (tr *tileRenderer) prefetch(t core.TileType, h core.Hex, links tileLinks, scale float64) bool {
-	k := tileKey{t: t, seed: seedFor(h), links: links}
+	l := tr.lodFor(scale)
+	k := tileKey{t: t, seed: seedFor(h), links: links, lod: l}
 	want := tr.renderSize(scale)
-	if tr.mapView(scale) {
+	if l == lodMap {
 		tr.mapAt(k, h, want) // cheap: no budget needed
 		return true
 	}
@@ -372,20 +397,29 @@ func (tr *tileRenderer) prefetch(t core.TileType, h core.Hex, links tileLinks, s
 
 func (tr *tileRenderer) renderAt(k tileKey, h core.Hex, links tileLinks, want float64) *tileArt {
 	tr.rendered++
-	a := tr.render(k.t, k.seed, newTileCtx(h, links), want)
+	a := tr.render(k.t, k.seed, newTileCtx(h, links), want, k.lod == lodSimple)
 	tr.store(k, want, a)
 	return a
 }
 
-// mapView reports whether tiles drawn at scale are drawn as a map.
-func (tr *tileRenderer) mapView(scale float64) bool {
-	return tr.stepped && scale < mapBelow*disp.s
+// lodFor returns the level of detail tiles drawn at scale are drawn at.
+// Only a stepped renderer (the board) leaves out detail.
+func (tr *tileRenderer) lodFor(scale float64) lod {
+	switch {
+	case !tr.stepped:
+		return lodDetail
+	case scale < mapBelow*disp.s:
+		return lodMap
+	case scale < simpleBelow*disp.s:
+		return lodSimple
+	}
+	return lodDetail
 }
 
 // mapAt returns the map-view art of the tile with key k at size want,
 // rendering it if need be: it is cheap.
 func (tr *tileRenderer) mapAt(k tileKey, h core.Hex, want float64) *tileArt {
-	k.mapped = true
+	k.lod = lodMap
 	if a, ok := tr.sizes[want][k]; ok {
 		a.used = tr.frame
 		return a
@@ -440,8 +474,8 @@ func styleFor(t core.TileType) tileStyle {
 
 // render draws a tile at res times the renderer's size. Pixel-sized details
 // (rims, the seam overlap, the shadow offset) scale along, so the tile
-// looks the same at every size.
-func (tr *tileRenderer) render(t core.TileType, seed uint64, ctx tileCtx, res float64) *tileArt {
+// looks the same at every size. simple leaves out the fine line-work.
+func (tr *tileRenderer) render(t core.TileType, seed uint64, ctx tileCtx, res float64, simple bool) *tileArt {
 	r := tr.r * res
 	sy := tileSquash
 	depth := tileDepth * r
@@ -461,7 +495,7 @@ func (tr *tileRenderer) render(t core.TileType, seed uint64, ctx tileCtx, res fl
 	// Ground, clipped to the top face: paint it on its own image, then keep
 	// only what falls inside the hex.
 	ground := ebiten.NewImage(w, h)
-	gp := pen{dst: ground, ox: cx, oy: cy, u: r, sy: sy}
+	gp := pen{dst: ground, ox: cx, oy: cy, u: r, sy: sy, simple: simple}
 	style.ground(gp, rand.New(rand.NewPCG(seed, 1)), ctx)
 	seamGround(gp, rand.New(rand.NewPCG(seed, 3)), ctx, t)
 	wayGround(gp, rand.New(rand.NewPCG(seed, 4)), ctx, t)
@@ -497,7 +531,7 @@ func (tr *tileRenderer) render(t core.TileType, seed uint64, ctx tileCtx, res fl
 	// Standing objects, back to front, on their own layer.
 	propsImg := ebiten.NewImage(w, h)
 	if style.objects != nil {
-		props := style.objects(pen{dst: propsImg, ox: cx, oy: cy, u: r, sy: sy}, rand.New(rand.NewPCG(seed, 2)), ctx)
+		props := style.objects(pen{dst: propsImg, ox: cx, oy: cy, u: r, sy: sy, simple: simple}, rand.New(rand.NewPCG(seed, 2)), ctx)
 		slices.SortStableFunc(props, func(a, b prop) int { return cmp.Compare(a.y, b.y) })
 		for _, pr := range props {
 			pr.draw()

@@ -18,6 +18,11 @@ func spruce(p pen, h float64) {
 	w := h * 0.42
 	dropShadow(p, w)
 	p.rect(-0.012, -0.05, 0.024, 0.05, trunk)
+	if p.simple { // a stem and a triangle
+		p.poly(spruceLight, 0, -0.04-h*0.9, 0, -0.04, -w/2, -0.04)
+		p.poly(spruceDark, 0, -0.04-h*0.9, w/2, -0.04, 0, -0.04)
+		return
+	}
 	const tiers = 4
 	for k := range tiers {
 		f := float64(k) / tiers
@@ -35,6 +40,10 @@ func spruce(p pen, h float64) {
 func pine(p pen, h float64, rng *rand.Rand) {
 	dropShadow(p, h*0.35)
 	p.rect(-0.016, -h*0.75, 0.032, h*0.75, pineBark)
+	if p.simple { // a stem and a crown
+		p.ellipse(-0.005, -h*0.84, 0.12, 0.075, pineCrown)
+		return
+	}
 	p.rect(0.002, -h*0.75, 0.014, h*0.75, pineBarkDk)
 	p.line(0, -h*0.55, -0.06, -h*0.68, 0.01, pineBarkDk)
 	clumps := [][3]float64{{-0.07, -h * 0.8, 0.075}, {0.06, -h * 0.84, 0.07}, {0, -h * 0.95, 0.065}, {-0.02, -h * 0.72, 0.05}}
@@ -54,6 +63,11 @@ func birch(p pen, h float64, rng *rand.Rand) {
 	for range 4 {
 		y := -h * (0.08 + rng.Float64()*0.55)
 		p.rect(-0.012, y, 0.012+rng.Float64()*0.012, 0.008, birchMark)
+	}
+	if p.simple { // a stem and a crown
+		p.ellipse(0, -h*0.82, 0.12, 0.11, birchLeafDk)
+		p.ellipse(-0.012, -h*0.84, 0.095, 0.085, birchLeaf)
+		return
 	}
 	p.line(0, -h*0.45, 0.06, -h*0.6, 0.008, birchBark)
 	blobs := [][3]float64{{-0.06, -h * 0.68, 0.07}, {0.06, -h * 0.72, 0.07}, {0, -h * 0.85, 0.075}, {-0.03, -h * 0.98, 0.05}, {0.05, -h * 0.92, 0.05}}
