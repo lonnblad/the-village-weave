@@ -25,11 +25,12 @@ type Board struct {
 }
 
 type boardCache struct {
-	tiles []PlacedTile
-	ways  map[Hex]Way
-	homes map[Hex]Homestead
-	towns []Town
-	econ  *Economy
+	tiles  []PlacedTile
+	ways   map[Hex]Way
+	homes  map[Hex]Homestead
+	worked map[Hex]Hex
+	towns  []Town
+	econ   *Economy
 }
 
 func (b *Board) cached() *boardCache {

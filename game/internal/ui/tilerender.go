@@ -60,29 +60,49 @@ type tileLinks struct {
 	home core.Homestead
 	// way says which edges a main road or a homestead path crosses.
 	way core.Way
+	// wall says which edges a dry-stone wall runs along: round the land
+	// one homestead works, on one side of each edge only; wallNear when the
+	// neighbor builds one along the shared edge on its side.
+	wall, wallNear [6]bool
 }
 
 // boardFacts is what the tiles need to know about the whole board, worked
 // out once per frame.
 type boardFacts struct {
-	sites map[core.Hex]core.TownSite
-	homes map[core.Hex]core.Homestead
-	ways  map[core.Hex]core.Way
+	sites  map[core.Hex]core.TownSite
+	homes  map[core.Hex]core.Homestead
+	ways   map[core.Hex]core.Way
+	worked map[core.Hex]core.Hex
 }
 
 func factsFor(b *core.Board) boardFacts {
-	return boardFacts{sites: b.TownSites(), homes: b.Homesteads(), ways: b.Ways()}
+	return boardFacts{sites: b.TownSites(), homes: b.Homesteads(), ways: b.Ways(), worked: b.WorkedBy()}
 }
 
 // linksFor returns how the tile at h connects to its neighbors on b. f is
 // factsFor(b).
 func linksFor(b *core.Board, f boardFacts, h core.Hex) tileLinks {
 	l := tileLinks{same: b.SameNeighbors(h), town: b.IsTown(h), site: f.sites[h], home: f.homes[h], way: f.ways[h]}
+	t, _ := b.At(h)
 	for d, n := range h.Neighbors() {
 		l.townNear[d] = b.IsTown(n)
 		l.near[d], _ = b.At(n)
+		l.wall[d] = f.walled(t, h, n, d)
+		l.wallNear[d] = f.walled(l.near[d], n, h, (d+3)%6)
 	}
 	return l
+}
+
+// walled reports whether the tile at h, of type t, builds a wall along its
+// edge d towards n: round the land one homestead works (not on mountains),
+// and where that meets land another homestead works, only on one side.
+func (f boardFacts) walled(t core.TileType, h, n core.Hex, d int) bool {
+	by, worked := f.worked[h]
+	if !worked || t == core.Mountain {
+		return false
+	}
+	nby, nWorked := f.worked[n]
+	return nby != by && (!nWorked || d < 3)
 }
 
 // tileCtx tells the art about a tile's surroundings.

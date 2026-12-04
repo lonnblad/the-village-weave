@@ -66,16 +66,60 @@ func TestNeedsGrowWithEveryHouse(t *testing.T) {
 func TestOddUnitsGoToTheOldestSettlement(t *testing.T) {
 	b := NewBoard()
 	b.Place(Hex{}, City)
-	b.Place(Hex{Q: 1}, Forest)
-	b.Place(Hex{Q: 2}, Grain) // two steps from both, not worked: 1 grain
-	b.Place(Hex{Q: 3}, Forest)
-	b.Place(Hex{Q: 4}, City)
+	b.Place(Hex{Q: 1}, Grain) // a croft field: 2 grain to the first
+	b.Place(Hex{Q: 2}, Grain) // worked from it: 1 grain, two steps from both
+	b.Place(Hex{Q: 4}, City)  // across water from it, so no road shares it on
 	e := b.Economy()
 	if got := e.Serves[Hex{Q: 2}]; len(got) != 2 {
 		t.Fatalf("(2,0) serves %v, want both", got)
 	}
-	if e.Settlements[0].Got[ResGrain] != 1 || e.Settlements[1].Got[ResGrain] != 0 {
-		t.Errorf("grain went %d to the oldest and %d to the newer, want 1 and 0",
+	if e.Settlements[0].Got[ResGrain] != 3 || e.Settlements[1].Got[ResGrain] != 0 {
+		t.Errorf("grain went %d to the oldest and %d to the newer, want 3 and 0",
 			e.Settlements[0].Got[ResGrain], e.Settlements[1].Got[ResGrain])
+	}
+}
+
+func TestAHomesteadWorksTwoMoreTiles(t *testing.T) {
+	b := NewBoard()
+	b.Place(Hex{}, City)
+	// A row of five fields going east; only the first touches the hamlet.
+	for q := 1; q <= 5; q++ {
+		b.Place(Hex{Q: q}, Grain)
+	}
+	e := b.Economy()
+	want := map[int]int{1: 2, 2: 1, 3: 1, 4: 0, 5: 0}
+	for q, n := range want {
+		if got := e.Yield[Hex{Q: q}][ResGrain]; got != n {
+			t.Errorf("field %d yields %d grain, want %d", q, got, n)
+		}
+	}
+	// A field on its own, far from any homestead, yields nothing.
+	b.Place(Hex{Q: -1, R: 3}, Grain)
+	b.Place(Hex{Q: 0, R: 1}, Mountain)
+	b.Place(Hex{Q: -1, R: 2}, Mountain)
+	if got := b.Economy().Yield[Hex{Q: -1, R: 3}]; !got.IsZero() {
+		t.Errorf("an unworked field yields %v", got)
+	}
+}
+
+func TestAQuarryWorksOnlyItsOwnMountain(t *testing.T) {
+	b := NewBoard()
+	b.Place(Hex{}, City)
+	b.Place(Hex{Q: 1}, Mountain)
+	b.Place(Hex{Q: 2}, Mountain)
+	e := b.Economy()
+	if e.Yield[Hex{Q: 1}] != (Goods{ResStone: 2}) || !e.Yield[Hex{Q: 2}].IsZero() {
+		t.Errorf("quarry %v, mountain beyond %v", e.Yield[Hex{Q: 1}], e.Yield[Hex{Q: 2}])
+	}
+	if got := b.WorkedBy()[Hex{Q: 1}]; got != (Hex{Q: 1}) {
+		t.Errorf("the quarry is worked by %v", got)
+	}
+}
+
+func TestEveryCentreAddsAPointPerTile(t *testing.T) {
+	for centres, want := range []int{1, 2, 3, 4, 5} {
+		if got := levelPoints(centres); got != want {
+			t.Errorf("%d centres: %d points per tile, want %d", centres, got, want)
+		}
 	}
 }
