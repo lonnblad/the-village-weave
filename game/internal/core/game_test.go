@@ -262,7 +262,7 @@ func TestUpgrades(t *testing.T) {
 
 func TestGamesUnderTheOldRulesUpgradeTheCroft(t *testing.T) {
 	g := startedGame()
-	g.rules = rulesHomeUpgrades
+	g.setRules(rulesHomeUpgrades)
 	g.store = Goods{ResWood: 5, ResStone: 3}
 	g.hand = []TileType{Grain}
 	if err := g.Place(Hex{Q: 1}, Grain); err != nil {

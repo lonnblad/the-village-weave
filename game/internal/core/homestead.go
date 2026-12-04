@@ -98,7 +98,7 @@ func (b *Board) homesteads() map[Hex]Homestead {
 	out := map[Hex]Homestead{}
 	for _, h := range land {
 		d, ok := toward(h, -1)
-		if !ok {
+		if !ok || (b.upgraded[h] && !b.homeUpgrades) {
 			continue
 		}
 		trade := Croft

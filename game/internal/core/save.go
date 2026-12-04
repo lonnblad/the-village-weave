@@ -101,7 +101,7 @@ func Load(data []byte) (*Game, error) {
 	}
 	g := NewSeeded(seed)
 	if s.Version == 2 {
-		g.rules = rulesHomeUpgrades
+		g.setRules(rulesHomeUpgrades)
 	}
 	for i, sa := range s.Actions {
 		a := Action{End: sa.End, At: Hex{sa.Q, sa.R}}

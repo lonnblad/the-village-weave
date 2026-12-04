@@ -178,8 +178,14 @@ func NewSeeded(seed uint64) *Game {
 // doing its Actions one by one replays it.
 func (g *Game) Restart() *Game {
 	r := NewSeeded(g.seed)
-	r.rules = g.rules
+	r.setRules(g.rules)
 	return r
+}
+
+// setRules sets the rules a game is played by, on a fresh board.
+func (g *Game) setRules(rules int) {
+	g.rules = rules
+	g.board.homeUpgrades = rules == rulesHomeUpgrades
 }
 
 // CanUndo reports whether there is a move to undo: a card played this

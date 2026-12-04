@@ -23,6 +23,11 @@ type Board struct {
 	// upgraded holds the tiles that have been upgraded: a field to a
 	// windmill, a forest to a charcoal kiln, a city to a town centre.
 	upgraded map[Hex]bool
+	// homeUpgrades is set for games under the old rules, where a croft's
+	// own tile was upgraded and became a windmill or kiln homestead. Under
+	// the current rules an upgraded tile is always a workshop, worked by a
+	// croft beside it, even when a city grows up next to it.
+	homeUpgrades bool
 	// roads are the main roads, laid as settlements appear (see roads.go),
 	// and linked the city tiles they join into the network.
 	roads  map[Hex]Way
@@ -125,6 +130,7 @@ func (b *Board) Upgrade(h Hex) {
 	if _, ok := b.tiles[h]; ok {
 		b.upgraded[h] = true
 		b.cache = nil
+		b.settleWork()
 	}
 }
 
@@ -170,13 +176,14 @@ func compareHex(a, b Hex) int {
 // (such as previewing a placement) without changing the real one.
 func (b *Board) Clone() *Board {
 	return &Board{
-		tiles:    maps.Clone(b.tiles),
-		order:    maps.Clone(b.order),
-		since:    maps.Clone(b.since),
-		clock:    b.clock,
-		work:     maps.Clone(b.work),
-		upgraded: maps.Clone(b.upgraded),
-		roads:    maps.Clone(b.roads),
-		linked:   maps.Clone(b.linked),
+		tiles:        maps.Clone(b.tiles),
+		order:        maps.Clone(b.order),
+		since:        maps.Clone(b.since),
+		clock:        b.clock,
+		work:         maps.Clone(b.work),
+		upgraded:     maps.Clone(b.upgraded),
+		homeUpgrades: b.homeUpgrades,
+		roads:        maps.Clone(b.roads),
+		linked:       maps.Clone(b.linked),
 	}
 }

@@ -95,7 +95,7 @@ func TestLoadBadSave(t *testing.T) {
 func TestOldSavesLoadUnderTheirRules(t *testing.T) {
 	// A game under the old rules, upgrading crofts whenever it can.
 	g := NewSeeded(5)
-	g.rules = rulesHomeUpgrades
+	g.setRules(rulesHomeUpgrades)
 	upgraded := 0
 	for range 40 {
 		for _, c := range g.Hand() {
