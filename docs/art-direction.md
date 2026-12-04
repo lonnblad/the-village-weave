@@ -12,7 +12,8 @@ warm and earthy.
   the water. Light comes from the upper left.
 - **Detail**: each tile carries many small hand-placed or scattered props
   (trees, stones, stooks, fences, flowers) drawn as flat vector shapes with
-  a light and a shaded side. No outlines on props; tiles get a thin rim.
+  a light and a shaded side. No outlines on props; tiles get a thin rim
+  only where they face the water.
 - **Variation**: props are placed from a seed per board position, so the
   same tile type looks a little different in different places.
 
@@ -51,6 +52,24 @@ type:
 - **Grain**: field strips are laid out in board-wide coordinates, so they
   continue straight across neighboring grain tiles. Other edges get a grass
   margin and a dry-stone wall; a lone field keeps its clearance cairn.
+
+Different kinds of land should meet in harmony too, not at a sharp hex
+line. Each tile also knows its neighbors' types:
+
+- **Seams**: no rim between land tiles. Both tiles paint the same strip of
+  grass along the shared edge, with an uneven inner edge, and the same
+  patches crossing it (placed from the edge's position on the board, so
+  both sides agree). Towards a mountain the strip is heath, the color its
+  slopes end in.
+- **Across the seam**: a forest seeds young birches and spruces a little
+  way onto the land next to it; a mountain's slope runs out in scree. Field
+  margins and stone walls follow the lie of the land instead of the hex,
+  with a gap here and there.
+- **Road ends**: a road never stops dead at an edge. Between villages it
+  carries on. A lone village's tracks lead to the land next to it, fields
+  first, and narrow into a footpath that ends at something: a gate (grind)
+  in the fence towards a field, a woodpile at the forest edge, a cairn
+  below a mountain.
 
 Boards are drawn in two passes, all tiles' ground and sides first and then
 all props back to front, so a tile's ground never hides the trees, roofs or

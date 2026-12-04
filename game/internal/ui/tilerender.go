@@ -52,6 +52,8 @@ type tileLinks struct {
 	// when the neighbor in direction d is such a town.
 	town     bool
 	townNear [6]bool
+	// near[d] is the type of the neighbor in direction d, or 0 for water.
+	near [6]core.TileType
 }
 
 // linksFor returns how the tile at h connects to its neighbors on b.
@@ -59,6 +61,7 @@ func linksFor(b *core.Board, h core.Hex) tileLinks {
 	l := tileLinks{same: b.SameNeighbors(h), town: b.IsTown(h)}
 	for d, n := range h.Neighbors() {
 		l.townNear[d] = b.IsTown(n)
+		l.near[d], _ = b.At(n)
 	}
 	return l
 }
@@ -257,7 +260,9 @@ func (tr *tileRenderer) render(t core.TileType, seed uint64, ctx tileCtx, res fl
 	// Ground, clipped to the top face: paint it on its own image, then keep
 	// only what falls inside the hex.
 	ground := ebiten.NewImage(w, h)
-	style.ground(pen{dst: ground, ox: cx, oy: cy, u: r, sy: sy}, rand.New(rand.NewPCG(seed, 1)), ctx)
+	gp := pen{dst: ground, ox: cx, oy: cy, u: r, sy: sy}
+	style.ground(gp, rand.New(rand.NewPCG(seed, 1)), ctx)
+	seamGround(gp, rand.New(rand.NewPCG(seed, 3)), ctx, t)
 	top := ebiten.NewImage(w, h)
 	// The mask is a hair larger than the hex so neighboring tiles overlap
 	// and no water shows through the seam.
@@ -268,11 +273,12 @@ func (tr *tileRenderer) render(t core.TileType, seed uint64, ctx tileCtx, res fl
 	top.Deallocate()
 
 	// Rim: a dark outline, with a light edge along the sunny upper-left
-	// sides. Edges shared with a same-type neighbor get no rim, so the two
-	// tiles read as one piece of land.
+	// sides, only where the tile faces the water. Edges shared with other
+	// land get no rim, so the tiles read as one piece of land (see
+	// seamGround).
 	rim := pen{dst: img, u: 1, sy: 1}
 	for d := range 6 {
-		if ctx.same[d] {
+		if ctx.near[d] != 0 {
 			continue
 		}
 		a, b := edgeCorners(d)
