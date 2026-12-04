@@ -3,6 +3,8 @@ package main
 
 import (
 	"log"
+	"os"
+	"runtime/pprof"
 
 	"github.com/hajimehoshi/ebiten/v2"
 
@@ -10,6 +12,17 @@ import (
 )
 
 func main() {
+	// VW_CPUPROFILE=file writes a CPU profile of the run, for chasing lag.
+	if path := os.Getenv("VW_CPUPROFILE"); path != "" {
+		f, err := os.Create(path)
+		if err != nil {
+			log.Fatal(err)
+		}
+		if err := pprof.StartCPUProfile(f); err != nil {
+			log.Fatal(err)
+		}
+		defer pprof.StopCPUProfile()
+	}
 	app, err := ui.NewApp()
 	if err != nil {
 		log.Fatal(err)

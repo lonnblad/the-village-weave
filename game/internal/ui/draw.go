@@ -27,7 +27,7 @@ type pen struct {
 const fineMark = 1.2
 
 // tooFine reports whether a mark size units across is left out.
-func (p pen) tooFine(size float64) bool { return p.simple && size*p.u < fineMark }
+func (p pen) tooFine(size float64) bool { return p.simple && size*p.u < fineMark*supersample }
 
 func (p pen) pt(x, y float64) (float32, float32) {
 	return float32(p.ox + x*p.u), float32(p.oy + y*p.u*p.sy)
@@ -82,7 +82,7 @@ func (p pen) line(x0, y0, x1, y1, width float64, clr color.Color) {
 	}
 	ax, ay := p.pt(x0, y0)
 	bx, by := p.pt(x1, y1)
-	vector.StrokeLine(p.dst, ax, ay, bx, by, float32(width*p.u), clr, true)
+	vector.StrokeLine(p.dst, ax, ay, bx, by, float32(width*p.u), clr, vectorAA)
 }
 
 // polyline strokes connected segments with round joins; width is in units.
@@ -99,7 +99,7 @@ func (p pen) polyline(width float64, clr color.Color, xy ...float64) {
 			path.LineTo(x, y)
 		}
 	}
-	op := &vector.DrawPathOptions{AntiAlias: true}
+	op := &vector.DrawPathOptions{AntiAlias: vectorAA}
 	op.ColorScale.ScaleWithColor(clr)
 	vector.StrokePath(p.dst, &path, &vector.StrokeOptions{
 		Width: float32(width * p.u), LineJoin: vector.LineJoinRound, LineCap: vector.LineCapRound,
@@ -121,14 +121,20 @@ func (p pen) ellipse(x, y, rx, ry float64, clr color.Color) {
 
 func (p pen) circle(x, y, r float64, clr color.Color) { p.ellipse(x, y, r, r, clr) }
 
+// vectorAA is whether vector shapes are anti-aliased. Tiles are drawn
+// without it, at twice the size and then scaled down (see renderAt):
+// Ebitengine's anti-aliased fills cost about four times as much, which made
+// panning stutter on a 4K screen.
+var vectorAA = true
+
 func fillPath(dst *ebiten.Image, path *vector.Path, clr color.Color) {
-	op := &vector.DrawPathOptions{AntiAlias: true}
+	op := &vector.DrawPathOptions{AntiAlias: vectorAA}
 	op.ColorScale.ScaleWithColor(clr)
 	vector.FillPath(dst, path, nil, op)
 }
 
 func strokePath(dst *ebiten.Image, path *vector.Path, width float32, clr color.Color) {
-	op := &vector.DrawPathOptions{AntiAlias: true}
+	op := &vector.DrawPathOptions{AntiAlias: vectorAA}
 	op.ColorScale.ScaleWithColor(clr)
 	vector.StrokePath(dst, path, &vector.StrokeOptions{Width: width, LineJoin: vector.LineJoinRound}, op)
 }
