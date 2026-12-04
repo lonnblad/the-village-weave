@@ -87,22 +87,29 @@ func linksFor(b *core.Board, f boardFacts, h core.Hex) tileLinks {
 	for d, n := range h.Neighbors() {
 		l.townNear[d] = b.IsTown(n)
 		l.near[d], _ = b.At(n)
-		l.wall[d] = f.walled(t, h, n, d)
-		l.wallNear[d] = f.walled(l.near[d], n, h, (d+3)%6)
+		l.wall[d] = f.walled(t, l.near[d], h, n, d)
+		l.wallNear[d] = f.walled(l.near[d], t, n, h, (d+3)%6)
 	}
 	return l
 }
 
 // walled reports whether the tile at h, of type t, builds a wall along its
-// edge d towards n: round the land one homestead works (not on mountains),
-// and where that meets land another homestead works, only on one side.
-func (f boardFacts) walled(t core.TileType, h, n core.Hex, d int) bool {
-	by, worked := f.worked[h]
-	if !worked || t == core.Mountain {
+// edge d towards n (of type nt): round worked land (not on mountains).
+// Joined worked land of one kind shares one enclosure, even when two
+// homesteads work it; where different kinds of worked land meet, the
+// wall goes on one side only.
+func (f boardFacts) walled(t, nt core.TileType, h, n core.Hex, d int) bool {
+	if _, worked := f.worked[h]; !worked || t == core.Mountain {
 		return false
 	}
-	nby, nWorked := f.worked[n]
-	return nby != by && (!nWorked || d < 3)
+	_, nWorked := f.worked[n]
+	switch {
+	case !nWorked || nt == core.Mountain:
+		return true
+	case nt == t:
+		return false
+	}
+	return d < 3
 }
 
 // tileCtx tells the art about a tile's surroundings.
