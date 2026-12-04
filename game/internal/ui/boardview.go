@@ -6,6 +6,7 @@ import (
 	"image"
 	"math"
 	"math/rand/v2"
+	"slices"
 	"strings"
 
 	"github.com/hajimehoshi/ebiten/v2"
@@ -296,7 +297,7 @@ func (v *boardView) Draw(screen *ebiten.Image) {
 		b := v.game.Board()
 		group := b.Cluster(v.hovered)
 		drawGroup(screen, l, group, px)
-		label, detail = v.groupLabel(b, v.hovered, len(group))
+		label, detail = v.groupLabel(b, v.hovered, group)
 	case hoverOpen:
 		cx, cy := l.center(v.hovered)
 		if t, ok := v.hand.selectedType(); ok {
@@ -389,8 +390,9 @@ func drawGroup(dst *ebiten.Image, l hexLayout, group []core.Hex, px float64) {
 
 // groupLabel describes the group of tiles that the tile at h belongs to:
 // for a settlement how far it has grown and how it is fed, otherwise its
-// size, the homestead on the tile, if any, and what the tile yields to whom.
-func (v *boardView) groupLabel(b *core.Board, h core.Hex, tiles int) (label, detail string) {
+// size, the homestead on the tile, if any, and what the whole group yields
+// and to whom.
+func (v *boardView) groupLabel(b *core.Board, h core.Hex, group []core.Hex) (label, detail string) {
 	if s, ok := v.econ.SettlementOf(h); ok {
 		label = fmt.Sprintf("%s  ·  %s", s.Level, plural(s.Settlement.Tiles, "city tile"))
 		if s.Centres > 0 {
@@ -411,18 +413,27 @@ func (v *boardView) groupLabel(b *core.Board, h core.Hex, tiles int) (label, det
 		return label, detail
 	}
 	t, _ := b.At(h)
-	label = fmt.Sprintf("%s  ·  %s", t, plural(tiles, "tile"))
+	label = fmt.Sprintf("%s  ·  %s", t, plural(len(group), "tile"))
 	if home, ok := b.Homesteads()[h]; ok {
 		label += "  ·  " + home.Trade.String()
 	}
-	y := v.econ.Yield[h]
-	switch serves := v.econ.Serves[h]; len(serves) {
+	var y core.Goods
+	var serves []int
+	for _, g := range group {
+		y = y.Add(v.econ.Yield[g])
+		for _, i := range v.econ.Serves[g] {
+			if !slices.Contains(serves, i) {
+				serves = append(serves, i)
+			}
+		}
+	}
+	switch len(serves) {
 	case 0:
 		detail = "Yields " + y.String() + ", straight to the store"
 	case 1:
 		detail = fmt.Sprintf("Yields %s to the %s", y, strings.ToLower(v.econ.Settlements[serves[0]].Level))
 	default:
-		detail = fmt.Sprintf("Yields %s, shared by %d settlements", y, len(serves))
+		detail = fmt.Sprintf("Yields %s, to %d settlements", y, len(serves))
 	}
 	return label, detail
 }
