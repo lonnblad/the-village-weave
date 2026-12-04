@@ -36,6 +36,8 @@ func forestObjects(p pen, rng *rand.Rand, c tileCtx) []prop {
 		n, d := hexNorm(pt[0], pt[1])
 		limit := 0.82
 		switch {
+		case c.wall[d] || c.wallNear[d]:
+			limit = 0.84 // inside the wall
 		case c.same[d]:
 			limit = 0.97
 		case c.landSeam(d):
@@ -79,6 +81,7 @@ func forestObjects(p pen, rng *rand.Rand, c tileCtx) []prop {
 		}
 		add(pt[0], pt[1], func(q pen) { berries(q, r) })
 	}
+	props = append(props, stoneWalls(p, rng, c)...)
 	props = append(props, homeProps(rng, c, core.Forest, p.at)...)
 	return append(props, strays(p, rng, c)...)
 }

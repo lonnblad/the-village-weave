@@ -302,3 +302,34 @@ func harbre(p pen) {
 	up.line(-uw/2-0.02, -0.077, uw/2+0.01, -0.077, 0.011, birchEave)
 	up.line(-uw/2+udx/2-0.02, gy, gx+0.01, gy, 0.012, sodLight)
 }
+
+// stoneWalls returns the dry-stone wall (stenmur) along each edge in
+// c.wall, laid along the lie of the land rather than ruler-straight, with
+// a gap here and there and where a road or path goes through.
+func stoneWalls(p pen, rng *rand.Rand, c tileCtx) []prop {
+	var props []prop
+	add := func(x, y float64, f func(pen)) {
+		q := p.at(x, y)
+		props = append(props, prop{y, func() { f(q) }})
+	}
+	for d := range 6 {
+		if !c.wall[d] {
+			continue
+		}
+		off := wobble(rng, 0.025)
+		for t := 0.04; t < 0.97; t += 0.07 {
+			if rng.Float64() < 0.08 || c.edgeWay(d, t) {
+				continue
+			}
+			x, y := alongEdge(d, t, 0.9+off(t))
+			r := rand.New(rand.NewPCG(rng.Uint64(), 0))
+			w := 0.045 + rng.Float64()*0.02
+			add(x, y, func(q pen) { fieldStone(q, w, r) })
+			if rng.Float64() < 0.5 {
+				r2 := rand.New(rand.NewPCG(rng.Uint64(), 0))
+				add(x+0.015, y+0.001, func(q pen) { fieldStone(q.at(0, -0.035), 0.04, r2) })
+			}
+		}
+	}
+	return props
+}

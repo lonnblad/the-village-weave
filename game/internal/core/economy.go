@@ -97,18 +97,73 @@ func one(r Resource, n int) Goods {
 	return g
 }
 
-// Yield returns what the land tile at h produces each round. Land worked
-// from a homestead yields more; a windmill grinds its grain to flour and a
-// charcoal kiln burns its wood to charcoal.
-func (b *Board) yield(h Hex, homes map[Hex]Homestead) Goods {
+// HelpersPerHomestead is how many more tiles of its own kind a croft (or
+// the windmill or kiln it became) works besides its own. A quarry works
+// only its own mountain.
+const HelpersPerHomestead = 2
+
+// WorkedBy returns, for every worked land tile, the homestead that works
+// it: its own tile, and for a croft the nearest tiles of its kind joined to
+// it (the older first on a tie) that have no homestead and aren't worked
+// yet, up to HelpersPerHomestead. Older homesteads choose first. The map is
+// shared: don't change it.
+func (b *Board) WorkedBy() map[Hex]Hex {
+	c := b.cached()
+	if c.worked == nil {
+		c.worked = b.workedBy(b.Homesteads())
+	}
+	return c.worked
+}
+
+func (b *Board) workedBy(homes map[Hex]Homestead) map[Hex]Hex {
+	var at []Hex
+	for h := range homes {
+		at = append(at, h)
+	}
+	slices.SortFunc(at, func(x, y Hex) int { return cmp.Compare(b.order[x], b.order[y]) })
+	out := map[Hex]Hex{}
+	for _, h := range at {
+		out[h] = h
+	}
+	for _, h := range at {
+		if homes[h].Trade == Quarry {
+			continue
+		}
+		var free []Hex
+		for _, c := range b.Cluster(h) {
+			if _, taken := out[c]; !taken {
+				free = append(free, c)
+			}
+		}
+		slices.SortFunc(free, func(x, y Hex) int {
+			return cmp.Or(cmp.Compare(h.Distance(x), h.Distance(y)), cmp.Compare(b.order[x], b.order[y]))
+		})
+		for _, c := range free[:min(len(free), HelpersPerHomestead)] {
+			out[c] = h
+		}
+	}
+	return out
+}
+
+// yield returns what the land tile at h produces each round. Only worked
+// land yields: a homestead's own tile 2, and the tiles it also works 1
+// (forests one more, as wood both builds and keeps the houses). A windmill
+// grinds its grain to flour and a charcoal kiln burns its wood to charcoal.
+func (b *Board) yield(h Hex, homes map[Hex]Homestead, worked map[Hex]Hex) Goods {
 	t, ok := b.tiles[h]
 	if !ok {
 		return Goods{}
 	}
-	n := 1
-	home, worked := homes[h]
-	if worked {
+	home, isHome := homes[h]
+	_, isWorked := worked[h]
+	n := 0
+	switch {
+	case isHome:
 		n = 2
+	case isWorked:
+		n = 1
+	default:
+		return Goods{}
 	}
 	switch home.Trade {
 	case Windmill:
@@ -120,7 +175,7 @@ func (b *Board) yield(h Hex, homes map[Hex]Homestead) Goods {
 	case Grain:
 		return one(ResGrain, n)
 	case Forest:
-		return one(ResWood, n+1) // wood builds and keeps the houses: forests give more
+		return one(ResWood, n+1)
 	case Mountain:
 		return one(ResStone, n)
 	}
@@ -252,11 +307,12 @@ func (b *Board) economy() Economy {
 
 	// Each land tile's yield goes to the closest settlements.
 	homes := b.Homesteads()
+	worked := b.WorkedBy()
 	for _, pt := range b.Tiles() {
 		if pt.Type == City {
 			continue
 		}
-		y := b.yield(pt.Hex, homes)
+		y := b.yield(pt.Hex, homes, worked)
 		e.Yield[pt.Hex] = y
 		var closest []int
 		best := -1

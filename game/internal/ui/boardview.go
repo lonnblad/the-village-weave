@@ -527,7 +527,11 @@ func (v *boardView) groupLabel(b *core.Board, h core.Hex, group []core.Hex) (lab
 	}
 	var y core.Goods
 	var serves []int
+	worked := 0
 	for _, g := range group {
+		if !v.econ.Yield[g].IsZero() {
+			worked++
+		}
 		y = y.Add(v.econ.Yield[g])
 		for _, i := range v.econ.Serves[g] {
 			if !slices.Contains(serves, i) {
@@ -535,13 +539,18 @@ func (v *boardView) groupLabel(b *core.Board, h core.Hex, group []core.Hex) (lab
 			}
 		}
 	}
-	switch len(serves) {
-	case 0:
+	switch {
+	case worked == 0:
+		detail = "Yields nothing: no homestead works it yet"
+	case len(serves) == 0:
 		detail = "Yields " + y.String() + ", straight to the store"
-	case 1:
+	case len(serves) == 1:
 		detail = fmt.Sprintf("Yields %s to the %s", y, strings.ToLower(v.econ.Settlements[serves[0]].Level))
 	default:
 		detail = fmt.Sprintf("Yields %s, to %d settlements", y, len(serves))
+	}
+	if worked > 0 && worked < len(group) {
+		detail += fmt.Sprintf("  ·  %d of %d tiles worked", worked, len(group))
 	}
 	return label, detail
 }
