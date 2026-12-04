@@ -86,8 +86,20 @@ func (t Town) Title() string {
 	return "Market town"
 }
 
-// Towns returns the board's towns, each with its landmarks placed.
+// Towns returns the board's towns, each with its landmarks placed. They
+// are shared: don't change them.
 func (b *Board) Towns() []Town {
+	c := b.cached()
+	if c.towns == nil {
+		c.towns = b.towns()
+		if c.towns == nil {
+			c.towns = []Town{}
+		}
+	}
+	return c.towns
+}
+
+func (b *Board) towns() []Town {
 	seen := map[Hex]bool{}
 	var towns []Town
 	for _, pt := range b.Tiles() {

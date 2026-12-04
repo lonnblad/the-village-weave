@@ -15,19 +15,50 @@ type Board struct {
 	// upgraded holds the tiles that have been upgraded: a field to a
 	// windmill, a forest to a charcoal kiln, a city to a town centre.
 	upgraded map[Hex]bool
+	// roads are the main roads, laid as settlements appear (see roads.go),
+	// and linked the city tiles they join into the network.
+	roads  map[Hex]Way
+	linked map[Hex]bool
+	// cache holds what is worked out from the tiles (roads with paths,
+	// homesteads, towns, the economy) until the board changes.
+	cache *boardCache
+}
+
+type boardCache struct {
+	tiles []PlacedTile
+	ways  map[Hex]Way
+	homes map[Hex]Homestead
+	towns []Town
+	econ  *Economy
+}
+
+func (b *Board) cached() *boardCache {
+	if b.cache == nil {
+		b.cache = &boardCache{}
+	}
+	return b.cache
 }
 
 // NewBoard returns an empty board.
 func NewBoard() *Board {
-	return &Board{tiles: make(map[Hex]TileType), order: make(map[Hex]int), upgraded: make(map[Hex]bool)}
+	return &Board{
+		tiles:    make(map[Hex]TileType),
+		order:    make(map[Hex]int),
+		upgraded: make(map[Hex]bool),
+		roads:    make(map[Hex]Way),
+		linked:   make(map[Hex]bool),
+	}
 }
 
-// Place puts a tile at h, replacing anything already there.
+// Place puts a tile at h. Replacing a tile already there (only done in
+// tests) leaves the roads as they were.
 func (b *Board) Place(h Hex, t TileType) {
 	if _, ok := b.tiles[h]; !ok {
 		b.order[h] = len(b.order)
 	}
 	b.tiles[h] = t
+	b.cache = nil
+	b.layRoads(h)
 }
 
 // At returns the tile at h and whether there is one.
@@ -68,6 +99,7 @@ func (b *Board) IsTown(h Hex) bool { return b.upgraded[h] && b.IsRinged(h) }
 func (b *Board) Upgrade(h Hex) {
 	if _, ok := b.tiles[h]; ok {
 		b.upgraded[h] = true
+		b.cache = nil
 	}
 }
 
@@ -85,7 +117,17 @@ type PlacedTile struct {
 
 // Tiles returns all placed tiles in a stable order (top to bottom, then left
 // to right), which is also a correct back-to-front drawing order.
+//
+// The slice is shared: don't change it.
 func (b *Board) Tiles() []PlacedTile {
+	c := b.cached()
+	if c.tiles == nil {
+		c.tiles = b.sortedTiles()
+	}
+	return c.tiles
+}
+
+func (b *Board) sortedTiles() []PlacedTile {
 	out := make([]PlacedTile, 0, len(b.tiles))
 	for h, t := range b.tiles {
 		out = append(out, PlacedTile{h, t})
@@ -102,5 +144,11 @@ func compareHex(a, b Hex) int {
 // Clone returns an independent copy of the board, for trying out a move
 // (such as previewing a placement) without changing the real one.
 func (b *Board) Clone() *Board {
-	return &Board{tiles: maps.Clone(b.tiles), order: maps.Clone(b.order), upgraded: maps.Clone(b.upgraded)}
+	return &Board{
+		tiles:    maps.Clone(b.tiles),
+		order:    maps.Clone(b.order),
+		upgraded: maps.Clone(b.upgraded),
+		roads:    maps.Clone(b.roads),
+		linked:   maps.Clone(b.linked),
+	}
 }

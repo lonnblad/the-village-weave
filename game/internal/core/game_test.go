@@ -265,3 +265,13 @@ func TestTownCentreNeedsTheRingAndAFedSettlement(t *testing.T) {
 		t.Error("no town after upgrading the centre")
 	}
 }
+
+func TestEndRoundDiscards(t *testing.T) {
+	g := NewSeeded(1)
+	g.hand = []TileType{City, City, Grain, City}
+	g.EndRound(City, City, Mountain) // no mountain in hand: ignored
+	h := g.Hand()
+	if len(h) != HandSize || !slices.Equal(h[:2], []TileType{Grain, City}) {
+		t.Errorf("hand after discarding two cities = %v", h)
+	}
+}

@@ -260,13 +260,20 @@ func (g *Game) Preview(h Hex, t TileType) (Economy, Goods) {
 
 // EndRound ends the round: the land yields, the settlements take what they
 // need (from the store too, if their land falls short), fed settlements
-// score, what is left over goes into the store, and the hand is filled up
-// to HandSize again. It returns the round's outcome.
-func (g *Game) EndRound() Economy {
+// score, what is left over goes into the store, the cards to discard leave
+// the hand (one for each type given; types not in the hand are ignored),
+// and the hand is filled up to HandSize again. It returns the round's
+// outcome.
+func (g *Game) EndRound(discard ...TileType) Economy {
 	e := g.Economy()
 	g.store = g.store.Add(e.Surplus).Sub(e.Drawn)
 	g.score += e.Points
 	g.round++
+	for _, t := range discard {
+		if i := slices.Index(g.hand, t); i >= 0 {
+			g.hand = slices.Delete(g.hand, i, i+1)
+		}
+	}
 	for len(g.hand) < HandSize {
 		g.hand = append(g.hand, g.draw())
 	}

@@ -23,16 +23,21 @@ const (
 // handView shows the player's cards along the bottom of the screen and
 // tracks which one is selected. Cards are chosen by clicking or with the
 // number keys; choosing the selected card again puts it back.
+//
+// The × in a card's corner (or X for the selected card) marks it to be
+// discarded when the round ends; marking it again keeps it.
 type handView struct {
 	fonts    *fonts
 	art      *tileRenderer
 	cards    []core.TileType
-	selected int // -1 when no card is selected
-	hovered  int // -1 when the cursor isn't over a card
+	marked   []bool // cards to discard at the end of the round
+	selected int    // -1 when no card is selected
+	hovered  int    // -1 when the cursor isn't over a card
+	hoverX   int    // the card whose × the cursor is over, or -1
 }
 
 func newHandView(f *fonts, cards []core.TileType) *handView {
-	return &handView{fonts: f, art: newTileRenderer(cardArtSize), cards: cards, selected: -1, hovered: -1}
+	return &handView{fonts: f, art: newTileRenderer(cardArtSize), cards: cards, marked: make([]bool, len(cards)), selected: -1, hovered: -1, hoverX: -1}
 }
 
 // selectedType returns the selected card's tile type, if any.
@@ -45,14 +50,50 @@ func (hv *handView) selectedType() (core.TileType, bool) {
 
 func (hv *handView) deselect() { hv.selected = -1 }
 
-// setCards shows a new hand, keeping a card of the same type chosen if
-// there still is one, so several of a kind can be placed in a row.
+// setCards shows a new hand, with no card marked, keeping a card of the
+// same type chosen if there still is one.
 func (hv *handView) setCards(cards []core.TileType) {
 	t, ok := hv.selectedType()
-	hv.cards, hv.selected, hv.hovered = cards, -1, -1
+	hv.cards, hv.marked, hv.selected, hv.hovered = cards, make([]bool, len(cards)), -1, -1
 	if ok {
 		hv.selected = slices.Index(cards, t)
 	}
+}
+
+// played takes the selected card out of the hand once it has been played,
+// keeping the other cards' marks, and chooses another card of the same
+// type (an unmarked one first) so several can be placed in a row.
+func (hv *handView) played() {
+	i := hv.selected
+	if i < 0 {
+		return
+	}
+	t := hv.cards[i]
+	hv.cards = slices.Delete(slices.Clone(hv.cards), i, i+1)
+	hv.marked = slices.Delete(hv.marked, i, i+1)
+	hv.selected, hv.hovered = -1, -1
+	for k, c := range hv.cards {
+		if c == t && (hv.selected < 0 || hv.marked[hv.selected] && !hv.marked[k]) {
+			hv.selected = k
+		}
+	}
+}
+
+// discards returns the cards marked to be discarded.
+func (hv *handView) discards() []core.TileType {
+	var out []core.TileType
+	for i, m := range hv.marked {
+		if m {
+			out = append(out, hv.cards[i])
+		}
+	}
+	return out
+}
+
+// markRect returns the × in the corner of card i.
+func (hv *handView) markRect(i int) image.Rectangle {
+	r := hv.cardRect(i)
+	return image.Rect(r.Max.X-30, r.Min.Y+4, r.Max.X-4, r.Min.Y+30)
 }
 
 func (hv *handView) toggle(i int) {
@@ -92,15 +133,27 @@ func (hv *handView) Update() {
 		}
 	}
 
+	if hv.selected >= 0 && inpututil.IsKeyJustPressed(ebiten.KeyX) {
+		hv.marked[hv.selected] = !hv.marked[hv.selected]
+	}
+
 	cur := cursor()
-	hv.hovered = -1
+	hv.hovered, hv.hoverX = -1, -1
 	for i := range hv.cards {
 		if cur.In(hv.cardRect(i)) {
 			hv.hovered = i
 		}
+		if cur.In(hv.markRect(i)) {
+			hv.hoverX = i
+		}
 	}
-	if hv.hovered >= 0 && inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) {
-		hv.toggle(hv.hovered)
+	if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) {
+		switch {
+		case hv.hoverX >= 0:
+			hv.marked[hv.hoverX] = !hv.marked[hv.hoverX]
+		case hv.hovered >= 0:
+			hv.toggle(hv.hovered)
+		}
 	}
 }
 
@@ -129,6 +182,14 @@ func (hv *handView) Draw(screen *ebiten.Image, store core.Goods) {
 		cx := x + w/2
 		hv.art.drawWhole(screen, t, core.Hex{Q: i, R: 50}, dp(cx), dp(y+76), disp.s)
 		drawCentered(screen, t.String(), hv.fonts.small, cx, y+h-40, colorText)
+		hv.drawMark(screen, i)
+		if hv.marked[i] {
+			fillRect(screen, x, y, w, h, colorCardFaded)
+			drawCentered(screen, t.String(), hv.fonts.small, cx, y+h-40, colorTextMuted)
+			drawCentered(screen, "Discard", hv.fonts.small, cx, y+h-16, colorCantAfford)
+			hv.drawMark(screen, i)
+			continue
+		}
 		if c := core.Cost(t); c.IsZero() {
 			drawCentered(screen, "free", hv.fonts.small, cx, y+h-16, colorTextMuted)
 		} else {
@@ -180,4 +241,23 @@ func drawCostChips(dst *ebiten.Image, face fontFace, g core.Goods, x, y float64,
 		drawCentered(dst, c.n, face, cx+2*dot+4+measure(c.n, face)/2, y, clr)
 		cx += c.w + gap
 	}
+}
+
+// drawMark draws the × that marks card i to be discarded.
+func (hv *handView) drawMark(dst *ebiten.Image, i int) {
+	x, y, w, h := rectF(hv.markRect(i))
+	cx, cy, r := x+w/2, y+h/2, w/2-2
+	flat := pen{dst: dst, u: 1, sy: 1}
+	bg, fg := colorButton, colorTextMuted
+	switch {
+	case hv.marked[i]:
+		bg, fg = colorCantAfford, colorButton
+	case i == hv.hoverX:
+		bg, fg = colorBackground, colorCantAfford
+	}
+	flat.circle(dp(cx), dp(cy), dp(r+1.5), colorButtonEdge)
+	flat.circle(dp(cx), dp(cy), dp(r), bg)
+	const a = 4.5
+	flat.line(dp(cx-a), dp(cy-a), dp(cx+a), dp(cy+a), dp(2), fg)
+	flat.line(dp(cx-a), dp(cy+a), dp(cx+a), dp(cy-a), dp(2), fg)
 }

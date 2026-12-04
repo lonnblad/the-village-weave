@@ -99,7 +99,6 @@ func newBoardView(f *fonts, g *core.Game) *boardView {
 func (v *boardView) changed() {
 	v.open = v.game.OpenSpots()
 	v.econ = v.game.Economy()
-	v.hand.setCards(v.game.Hand())
 	v.preview, v.previewEcon = nil, nil
 	v.upgradableOK = false
 }
@@ -134,8 +133,13 @@ func endRoundButton() image.Rectangle {
 }
 
 func (v *boardView) endRound() {
-	e := v.game.EndRound()
+	discards := v.hand.discards()
+	e := v.game.EndRound(discards...)
+	v.hand.setCards(v.game.Hand())
 	msg := fmt.Sprintf("Round %d: +%d points", v.game.Round()-1, e.Points)
+	if len(discards) > 0 {
+		msg += "  ·  " + plural(len(discards), "card") + " discarded"
+	}
 	if d := e.Surplus.Sub(e.Drawn); !d.IsZero() {
 		msg += "  ·  store " + signedGoods(d)
 	}
@@ -240,6 +244,7 @@ func (v *boardView) Update() (sceneID, error) {
 			if err := v.game.Place(v.hovered, t); err != nil {
 				v.say(v.whyNot(v.hovered, t, err))
 			} else {
+				v.hand.played()
 				v.changed()
 				v.hoverKind = hoverTile
 				return stay, nil

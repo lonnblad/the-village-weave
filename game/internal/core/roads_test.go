@@ -31,10 +31,11 @@ func TestRoadJoinsTwoVillages(t *testing.T) {
 
 func TestRoadAvoidsMountainsAndWater(t *testing.T) {
 	b := NewBoard()
-	row(b, City, Mountain, City)
+	row(b, City, Mountain)
 	// Around the mountain through two fields below it.
 	b.Place(Hex{Q: 0, R: 1}, Grain)
 	b.Place(Hex{Q: 1, R: 1}, Grain)
+	b.Place(Hex{Q: 2}, City)
 	w := b.Ways()
 	if w[Hex{Q: 1}].Road != [6]bool{} {
 		t.Errorf("road over the mountain: %+v", w[Hex{Q: 1}])
@@ -43,7 +44,7 @@ func TestRoadAvoidsMountainsAndWater(t *testing.T) {
 		t.Errorf("no road around the mountain: %+v", w)
 	}
 
-	// Separated by water: no road at all.
+	// Separated by water: no road at all, until land joins them.
 	b = NewBoard()
 	b.Place(Hex{}, City)
 	b.Place(Hex{Q: 3}, City)
@@ -51,6 +52,21 @@ func TestRoadAvoidsMountainsAndWater(t *testing.T) {
 		if way.Road != [6]bool{} {
 			t.Errorf("road at %v across water", h)
 		}
+	}
+	b.Place(Hex{Q: 1}, Grain)
+	b.Place(Hex{Q: 2}, Grain)
+	if !b.Ways()[Hex{Q: 1}].Road[East] {
+		t.Errorf("no road once land joins them: %+v", b.Ways())
+	}
+}
+
+func TestRoadsStayWhereTheyWereLaid(t *testing.T) {
+	b := NewBoard()
+	row(b, City, Mountain, City) // the only way is over the mountain
+	b.Place(Hex{Q: 0, R: 1}, Grain)
+	b.Place(Hex{Q: 1, R: 1}, Grain)
+	if !b.Ways()[Hex{Q: 1}].Road[East] {
+		t.Errorf("the road over the mountain moved: %+v", b.Ways())
 	}
 }
 
