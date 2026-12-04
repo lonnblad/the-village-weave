@@ -182,3 +182,18 @@ func TestTheStoreFeedsAHungrySettlement(t *testing.T) {
 		t.Errorf("fed %v, drew %v, store %v", e.Settlements[0].Fed, e.Drawn, g.Store())
 	}
 }
+
+func TestPreviewPaysAndRecounts(t *testing.T) {
+	g := startedGame()
+	before := g.Store()
+	e, store := g.Preview(Hex{R: 1}, City)
+	if want := before.Sub(Cost(City)); store != want {
+		t.Errorf("preview store %v, want %v", store, want)
+	}
+	if len(e.Settlements) != 1 || len(e.Settlements[0].Tiles) != 2 {
+		t.Errorf("preview settlements %+v", e.Settlements)
+	}
+	if g.Store() != before || g.Board().Len() != 3 {
+		t.Error("previewing changed the game")
+	}
+}

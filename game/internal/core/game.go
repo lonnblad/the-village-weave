@@ -150,6 +150,17 @@ func (g *Game) Economy() Economy {
 	return e
 }
 
+// Preview works out what playing a card of type t at h would lead to: the
+// store once the card is paid for, and the coming round on the new board.
+func (g *Game) Preview(h Hex, t TileType) (Economy, Goods) {
+	b := g.board.Clone()
+	b.Place(h, t)
+	store := g.store.Sub(Cost(t))
+	e := b.Economy()
+	e.FeedFrom(store)
+	return e, store
+}
+
 // EndRound ends the round: the land yields, the settlements take what they
 // need (from the store too, if their land falls short), fed settlements
 // score, what is left over goes into the store, and the hand is filled up

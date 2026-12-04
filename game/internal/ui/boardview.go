@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"image/color"
 	"math"
 	"math/rand/v2"
 	"slices"
@@ -69,6 +70,9 @@ type boardView struct {
 	previewAt  core.Hex
 	previewFor core.TileType
 	playErr    error // why the selected card can't go at the hovered spot
+	// What placing it would lead to, when it can go there.
+	previewEcon  *core.Economy
+	previewStore core.Goods
 }
 
 func newBoardView(f *fonts, g *core.Game) *boardView {
@@ -89,7 +93,7 @@ func (v *boardView) changed() {
 	v.open = v.game.OpenSpots()
 	v.econ = v.game.Economy()
 	v.hand.setCards(v.game.Hand())
-	v.preview = nil
+	v.preview, v.previewEcon = nil, nil
 }
 
 func (v *boardView) say(s string) { v.toast, v.toastLeft = s, 240 }
@@ -209,9 +213,14 @@ func (v *boardView) Update() (sceneID, error) {
 			v.preview.Place(v.hovered, t)
 			v.previewAt, v.previewFor = v.hovered, t
 			v.playErr = v.game.CanPlay(v.hovered, t)
+			v.previewEcon = nil
+			if v.playErr == nil {
+				e, store := v.game.Preview(v.hovered, t)
+				v.previewEcon, v.previewStore = &e, store
+			}
 		}
 	} else {
-		v.preview = nil
+		v.preview, v.previewEcon = nil, nil
 	}
 	return stay, nil
 }
@@ -343,15 +352,34 @@ func (v *boardView) Draw(screen *ebiten.Image) {
 	}
 }
 
-// drawRoundPanel shows the round, the score, and the store with what
-// ending the round adds to it.
+// drawRoundPanel shows the round, the score, and the store with what the
+// round adds to it or lacks. While a card is about to be placed it shows
+// how that would leave things, with what changes tinted green or red.
 func (v *boardView) drawRoundPanel(screen *ebiten.Image) {
-	store := v.game.Store()
-	var rows []string
+	store, econ := v.game.Store(), v.econ
+	if v.previewEcon != nil {
+		store, econ = v.previewStore, *v.previewEcon
+	}
+	tint := func(now, then int, normal color.Color) color.Color {
+		switch {
+		case then > now:
+			return colorBetter
+		case then < now:
+			return colorCantAfford
+		}
+		return normal
+	}
+	type row struct {
+		s   string
+		clr color.Color
+	}
+	var rows []row
 	for _, r := range core.Resources() {
-		if r <= core.ResStone || store[r] > 0 || v.econ.Balance[r] != 0 {
+		if r <= core.ResStone || store[r] > 0 || econ.Balance[r] != 0 || v.game.Store()[r] > 0 {
 			// What the store holds, and what the round adds or lacks.
-			rows = append(rows, fmt.Sprintf("%s  %d (%+d)", r, store[r], v.econ.Balance[r]))
+			// Tinted by how it leaves the store after the round.
+			clr := tint(v.game.Store()[r]+v.econ.Balance[r], store[r]+econ.Balance[r], colorTextMuted)
+			rows = append(rows, row{fmt.Sprintf("%s  %d (%+d)", r, store[r], econ.Balance[r]), clr})
 		}
 	}
 	const x, y, w = 16.0, 46.0, 200.0
@@ -359,9 +387,10 @@ func (v *boardView) drawRoundPanel(screen *ebiten.Image) {
 	fillRect(screen, x, y, w, h, colorButton)
 	strokeRect(screen, x, y, w, h, 2, colorButtonEdge)
 	drawCentered(screen, fmt.Sprintf("Round %d", v.game.Round()), v.fonts.button, x+w/2, y+24, colorText)
-	drawCentered(screen, fmt.Sprintf("Score %d  ·  +%d a round", v.game.Score(), v.econ.Points), v.fonts.small, x+w/2, y+54, colorText)
-	for i, row := range rows {
-		drawCentered(screen, row, v.fonts.small, x+w/2, y+86+26*float64(i), colorTextMuted)
+	drawCentered(screen, fmt.Sprintf("Score %d  ·  %+d a round", v.game.Score(), econ.Points), v.fonts.small, x+w/2, y+54,
+		tint(v.econ.Points, econ.Points, colorText))
+	for i, r := range rows {
+		drawCentered(screen, r.s, v.fonts.small, x+w/2, y+86+26*float64(i), r.clr)
 	}
 }
 
