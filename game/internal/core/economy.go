@@ -16,8 +16,7 @@ import (
 //
 // A settlement whose needs are all met is fed: it scores points, and only
 // a fed settlement can grow (take another city tile). Needs grow with the
-// settlement: every settlement needs grain and wood, a village also stone,
-// a town flour, and a town of two centres or more charcoal.
+// settlement (see needs).
 //
 // The numbers are a first guess, meant to be tuned.
 
@@ -128,17 +127,18 @@ func (b *Board) yield(h Hex, homes map[Hex]Homestead) Goods {
 	return Goods{}
 }
 
-// needs returns what a settlement of the given size needs each round.
+// needs returns what a settlement of the given size needs each round,
+// in whole units: every house (city tile) needs a grain and a wood, and in
+// a village a stone as well; every town centre needs a flour, and once
+// there are two or more, a charcoal too.
 func needs(tiles, centres int) Goods {
-	g := Goods{ResGrain: tiles, ResWood: tiles} // a grain and a wood for every house
+	g := Goods{ResGrain: tiles, ResWood: tiles}
 	if tiles >= 3 {
-		g[ResStone] = (tiles + 2) / 3
+		g[ResStone] = tiles
 	}
-	if centres >= 1 {
-		g[ResFlour] = (centres + 1) / 2
-	}
+	g[ResFlour] = centres
 	if centres >= 2 {
-		g[ResCharcoal] = (centres + 2) / 3
+		g[ResCharcoal] = centres
 	}
 	return g
 }
