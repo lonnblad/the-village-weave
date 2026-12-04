@@ -56,12 +56,25 @@ type tileLinks struct {
 	near [6]core.TileType
 	// site is what a town centre holds: its church or town hall, and shops.
 	site core.TownSite
+	// home is the homestead on a farm, forest or mountain tile.
+	home core.Homestead
 }
 
-// linksFor returns how the tile at h connects to its neighbors on b. sites
-// is b.TownSites(), worked out once for the whole board.
-func linksFor(b *core.Board, sites map[core.Hex]core.TownSite, h core.Hex) tileLinks {
-	l := tileLinks{same: b.SameNeighbors(h), town: b.IsTown(h), site: sites[h]}
+// boardFacts is what the tiles need to know about the whole board, worked
+// out once per frame.
+type boardFacts struct {
+	sites map[core.Hex]core.TownSite
+	homes map[core.Hex]core.Homestead
+}
+
+func factsFor(b *core.Board) boardFacts {
+	return boardFacts{sites: b.TownSites(), homes: b.Homesteads()}
+}
+
+// linksFor returns how the tile at h connects to its neighbors on b. f is
+// factsFor(b).
+func linksFor(b *core.Board, f boardFacts, h core.Hex) tileLinks {
+	l := tileLinks{same: b.SameNeighbors(h), town: b.IsTown(h), site: f.sites[h], home: f.homes[h]}
 	for d, n := range h.Neighbors() {
 		l.townNear[d] = b.IsTown(n)
 		l.near[d], _ = b.At(n)

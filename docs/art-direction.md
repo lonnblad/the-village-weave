@@ -88,6 +88,29 @@ line. Each tile also knows its neighbors' types:
   in the fence towards a field, a woodpile at the forest edge, a cairn
   below a mountain.
 
+Settlements reach out into the land around them (see `core/homestead.go`).
+Every farm, forest or mountain tile next to a city tile has a homestead on
+the side facing the settlement, and the work is never done from a lone
+building: each is a workplace, a cottage and a store around a trodden yard,
+with a footpath towards the settlement that fades out short of the edge
+(through a gap in a field's stone wall).
+
+- **Croft (torp)**: a falu red cottage and a grey timber barn (lada). A
+  forest croft clears a small rye field beside it; a farm croft keeps a
+  stand of birches and a spruce among its strips.
+- **Windmill**: a town's oldest farm neighbor gets a post mill
+  (stubbmölla) with the miller's cottage and a storehouse for the grain.
+- **Charcoal kiln**: a town's oldest forest neighbor gets a smoking kolmila
+  on sooty ground, the collier's turf hut, a charcoal shed and stacked
+  billets.
+- **Quarry**: a mountain next to a settlement gets a granite outcrop with a
+  fresh, reddish stepped cut and a derrick, stacked blocks, the
+  stonecutter's cottage and a tool shed. The ground is levelled into a yard
+  of spoil, and the summit stands back so it doesn't hide the buildings.
+
+Trees and stooks keep off a homestead's ground, and further in front of it
+than behind, so nothing hides the buildings.
+
 Boards are drawn in two passes, all tiles' ground and sides first and then
 all props back to front, so a tile's ground never hides the trees, roofs or
 mountain flanks of the tile behind it.

@@ -200,7 +200,7 @@ func (v *boardView) Draw(screen *ebiten.Image) {
 		board = v.preview
 	}
 	tiles := board.Tiles()
-	sites := board.TownSites()
+	facts := factsFor(board)
 	for _, layer := range []tileLayer{layerBase, layerProps} {
 		for _, pt := range tiles {
 			cx, cy := l.center(pt.Hex)
@@ -208,7 +208,7 @@ func (v *boardView) Draw(screen *ebiten.Image) {
 			if v.preview != nil && pt.Hex == v.previewAt {
 				alpha = 0.85
 			}
-			v.tiles.draw(screen, layer, pt.Type, pt.Hex, linksFor(board, sites, pt.Hex), cx, cy, v.scale(), alpha)
+			v.tiles.draw(screen, layer, pt.Type, pt.Hex, linksFor(board, facts, pt.Hex), cx, cy, v.scale(), alpha)
 		}
 	}
 
@@ -268,7 +268,8 @@ func drawGroup(dst *ebiten.Image, l hexLayout, group []core.Hex, px float64) {
 }
 
 // groupLabel describes the group of tiles that the tile at h belongs to:
-// for a settlement how far it has grown, otherwise its size.
+// for a settlement how far it has grown, otherwise its size and the
+// homestead on the tile, if any.
 func groupLabel(b *core.Board, h core.Hex, tiles int) string {
 	if s, ok := b.SettlementAt(h); ok {
 		label := fmt.Sprintf("%s  ·  %s", s.Level, plural(s.Tiles, "city tile"))
@@ -278,7 +279,11 @@ func groupLabel(b *core.Board, h core.Hex, tiles int) string {
 		return label
 	}
 	t, _ := b.At(h)
-	return fmt.Sprintf("%s  ·  %s", t, plural(tiles, "tile"))
+	label := fmt.Sprintf("%s  ·  %s", t, plural(tiles, "tile"))
+	if home, ok := b.Homesteads()[h]; ok {
+		label += "  ·  " + home.Trade.String()
+	}
+	return label
 }
 
 func plural(n int, what string) string {

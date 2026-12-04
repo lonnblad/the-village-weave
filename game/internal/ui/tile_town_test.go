@@ -41,7 +41,7 @@ func townBoardLots(b *core.Board, seed uint64) []boardLot {
 		if pt.Type != core.City {
 			continue
 		}
-		c := newTileCtx(pt.Hex, linksFor(b, b.TownSites(), pt.Hex))
+		c := newTileCtx(pt.Hex, linksFor(b, factsFor(b), pt.Hex))
 		if !c.town {
 			continue
 		}
@@ -164,6 +164,23 @@ func TestLandmarksGetTheirPlots(t *testing.T) {
 						}
 					}
 				}
+			}
+		}
+	}
+}
+
+// Nothing the countryside tiles grow may stand on a homestead's ground.
+func TestHomesteadGroundStaysClear(t *testing.T) {
+	for _, trade := range []core.Trade{core.Croft, core.Windmill, core.CharcoalKiln, core.Quarry} {
+		for d := range 6 {
+			c := newTileCtx(core.Hex{}, tileLinks{home: core.Homestead{Trade: trade, Dir: d}})
+			hx, hy := c.homeCenter()
+			if !c.homeClear(hx, hy, 0) {
+				t.Fatalf("%v dir %d: the yard isn't clear", trade, d)
+			}
+			// The yard stays well inside the tile.
+			if n, _ := hexNorm(hx, hy); n+homeR/(sqrt3/2) > 0.9 {
+				t.Errorf("%v dir %d: the homestead reaches the edge (%.2f)", trade, d, n+homeR/(sqrt3/2))
 			}
 		}
 	}

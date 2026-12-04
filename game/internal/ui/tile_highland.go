@@ -4,6 +4,8 @@ import (
 	"image/color"
 	"math"
 	"math/rand/v2"
+
+	"github.com/lonnblad/the-village-weave/game/internal/core"
 )
 
 // Mountain: Swedish mountains are old, worn-down and rounded, nothing like
@@ -37,6 +39,10 @@ type mountainShape struct {
 	summitX  float64 // the summit's offset from the center
 	summitY  float64
 	edgeDirs [6][2]float64
+	// A homestead's level pad and yard: its center, and the pad's height.
+	home         bool
+	homeX, homeY float64
+	padH         float64
 }
 
 func newMountainShape(c tileCtx, rng *rand.Rand) mountainShape {
@@ -53,7 +59,28 @@ func newMountainShape(c tileCtx, rng *rand.Rand) mountainShape {
 		x, y := edgeDir(d)
 		m.edgeDirs[d] = [2]float64{x, y}
 	}
+	if c.hasHome() {
+		// The summit stands back from the homestead, and lower when it would
+		// rise in front of it.
+		ex, ey := edgeDir(c.home.Dir)
+		m.summitX, m.summitY = -ex*0.18, -ey*0.18
+		if ey < 0 {
+			m.summit *= 0.6
+		}
+		m.homeX, m.homeY = c.homeCenter()
+		m.padH = m.height(m.homeX, m.homeY) * 0.7
+		m.home = true
+	}
 	return m
+}
+
+// padWeight is how much the ground at (x, y) is levelled for the
+// homestead: fully on its yard, fading out around it.
+func (m mountainShape) padWeight(x, y float64) float64 {
+	if !m.home {
+		return 0
+	}
+	return 1 - smoothstep((math.Hypot(x-m.homeX, y-m.homeY)-0.2)/0.18)
 }
 
 // height returns the terrain height at ground point (x, y), in hex radii.
@@ -79,6 +106,9 @@ func (m mountainShape) height(x, y float64) float64 {
 	if r2 := (dx*dx + dy*dy) / summitReach2; r2 < 1 {
 		f := 1 - r2
 		h += m.summit * f * f
+	}
+	if w := m.padWeight(x, y); w > 0 {
+		h += (m.padH - h) * w
 	}
 	return h
 }
@@ -144,6 +174,9 @@ func highlandObjects(p pen, rng *rand.Rand, c tileCtx) []prop {
 	// higher up.
 	for _, pt := range scatter(rng, 34, 0.86) {
 		x, y := pt[0], pt[1]
+		if c.homeClear(x, y, 0.04) {
+			continue
+		}
 		h := m.height(x, y)
 		switch {
 		case h < 0.2 && rng.Float64() < 0.75:
@@ -157,6 +190,7 @@ func highlandObjects(p pen, rng *rand.Rand, c tileCtx) []prop {
 			props = append(props, prop{y, func() { boulder(q, size, false, r) }})
 		}
 	}
+	props = append(props, homeProps(rng, c, core.Mountain, lift)...)
 	return append(props, scree(p, c)...)
 }
 
@@ -184,6 +218,12 @@ func (m mountainShape) drawTriangle(p pen, tri [3][2]float64, jitter float64, pa
 		rockiness *= 0.45 // patches of heath and moss on the tops
 	}
 	base := mix(heath, rockMid, rockiness)
+	if m.home {
+		// The quarry's yard of trodden spoil.
+		cx, cy := (tri[0][0]+tri[1][0]+tri[2][0])/3, (tri[0][1]+tri[1][1]+tri[2][1])/3
+		w := 1 - smoothstep((math.Hypot((cx-m.homeX)*0.8, cy-m.homeY-0.02)-0.1)/0.1)
+		base = mix(base, quarrySpoil, w*0.85)
+	}
 	clr := scale(base, shade)
 
 	xy := make([]float64, 0, 6)
