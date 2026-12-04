@@ -54,6 +54,8 @@ type boardView struct {
 	lake  *lake
 	hand  *handView
 	pause pauseMenu
+	// replay plays a saved game back, while it lasts (see replay.go).
+	replay *replay
 
 	zoom, panX, panY float64
 	dragging         bool
@@ -136,9 +138,15 @@ func (v *boardView) endRound() {
 	discards := v.hand.discards()
 	e := v.game.EndRound(discards...)
 	v.hand.setCards(v.game.Hand())
-	msg := fmt.Sprintf("Round %d: +%d points", v.game.Round()-1, e.Points)
-	if len(discards) > 0 {
-		msg += "  ·  " + plural(len(discards), "card") + " discarded"
+	v.changed()
+	v.say(roundMessage(v.game.Round()-1, e, len(discards)))
+}
+
+// roundMessage tells how round n went.
+func roundMessage(n int, e core.Economy, discarded int) string {
+	msg := fmt.Sprintf("Round %d: +%d points", n, e.Points)
+	if discarded > 0 {
+		msg += "  ·  " + plural(discarded, "card") + " discarded"
 	}
 	if d := e.Surplus.Sub(e.Drawn); !d.IsZero() {
 		msg += "  ·  store " + signedGoods(d)
@@ -152,8 +160,7 @@ func (v *boardView) endRound() {
 	if hungry > 0 {
 		msg += "  ·  " + plural(hungry, "settlement") + " went hungry"
 	}
-	v.changed()
-	v.say(msg)
+	return msg
 }
 
 // whyNot explains why a card of type t can't be played at h.
@@ -213,6 +220,19 @@ func (v *boardView) Update() (sceneID, error) {
 
 	if v.toastLeft > 0 {
 		v.toastLeft--
+	}
+	if v.replay != nil {
+		took := v.updateReplay()
+		v.updateCamera()
+		v.preview, v.previewEcon = nil, nil
+		v.hoverKind = hoverNone
+		if !took && !v.dragging {
+			v.hovered = v.layout().hexAt(boardCursor())
+			if v.boardHas(v.hovered) {
+				v.hoverKind = hoverTile
+			}
+		}
+		return stay, nil
 	}
 	if inpututil.IsKeyJustPressed(ebiten.KeyEnter) ||
 		(inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) && cursor().In(endRoundButton())) {
@@ -394,9 +414,11 @@ func (v *boardView) Draw(screen *ebiten.Image) {
 		}
 	}
 
-	drawCentered(screen,
-		"Pick a card (1–5), then a spot or a tile to upgrade  ·  Enter: end round  ·  Right-drag, WASD, scroll: view  ·  Esc: menu",
-		v.fonts.small, float64(menuButton().Min.X-10)/2, 22, colorText) // left of the Menu button
+	help := "Pick a card (1–5), then a spot or a tile to upgrade  ·  Enter: end round  ·  Right-drag, WASD, scroll: view  ·  Esc: menu"
+	if v.replay != nil {
+		help = "Replay  ·  Space: pause  ·  +/−: speed  ·  Enter: take over  ·  Right-drag, WASD, scroll: view  ·  Esc: menu"
+	}
+	drawCentered(screen, help, v.fonts.small, float64(menuButton().Min.X-10)/2, 22, colorText) // left of the Menu button
 	if label != "" {
 		v.drawLabel(screen, label, detail, disp.w/2, 70)
 	}
@@ -404,7 +426,11 @@ func (v *boardView) Draw(screen *ebiten.Image) {
 		v.drawLabel(screen, v.toast, "", disp.w/2, disp.h-cardMargin-cardH-cardRaise-44)
 	}
 	v.drawRoundPanel(screen)
-	v.drawEndRound(screen)
+	if v.replay != nil {
+		v.drawReplay(screen)
+	} else {
+		v.drawEndRound(screen)
+	}
 	v.hand.Draw(screen, v.game.Store())
 	drawMenuButton(screen, v.fonts)
 	if v.pause.open {
@@ -442,12 +468,22 @@ func (v *boardView) drawRoundPanel(screen *ebiten.Image) {
 			rows = append(rows, row{fmt.Sprintf("%s  %d (%+d)", r, store[r], econ.Balance[r]), clr})
 		}
 	}
-	const x, y, w = 16.0, 46.0, 200.0
+	score := fmt.Sprintf("Score %d  ·  %+d a round", v.game.Score(), econ.Points)
+	const x, y = 16.0, 46.0
+	w := 200.0 // wider when the score's line needs it
+	for _, s := range append([]string{score}, func() (out []string) {
+		for _, r := range rows {
+			out = append(out, r.s)
+		}
+		return out
+	}()...) {
+		w = max(w, measure(s, v.fonts.small)+28)
+	}
 	h := 86 + 26*float64(len(rows))
 	fillRect(screen, x, y, w, h, colorButton)
 	strokeRect(screen, x, y, w, h, 2, colorButtonEdge)
 	drawCentered(screen, fmt.Sprintf("Round %d", v.game.Round()), v.fonts.button, x+w/2, y+24, colorText)
-	drawCentered(screen, fmt.Sprintf("Score %d  ·  %+d a round", v.game.Score(), econ.Points), v.fonts.small, x+w/2, y+54,
+	drawCentered(screen, score, v.fonts.small, x+w/2, y+54,
 		tint(v.econ.Points, econ.Points, colorText))
 	for i, r := range rows {
 		drawCentered(screen, r.s, v.fonts.small, x+w/2, y+86+26*float64(i), r.clr)

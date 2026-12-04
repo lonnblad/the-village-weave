@@ -4,13 +4,14 @@ import (
 	"fmt"
 	"image"
 	"image/color"
+	"time"
 
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
 )
 
 // pauseMenu is the in-game menu, opened with the Menu button or Esc. It
-// can resume the game, end it, or quit. Ending the game shows the final
+// can resume the game, save it, end it, or quit. Ending the game shows the final
 // score, with a choice of a new game or the main menu.
 type pauseMenu struct {
 	open     bool
@@ -32,6 +33,16 @@ func (pm *pauseMenu) items() []pauseItem {
 	}
 	return []pauseItem{
 		{"Resume", func(v *boardView) (sceneID, error) { v.pause.open = false; return stay, nil }},
+		{"Save game", func(v *boardView) (sceneID, error) {
+			path, err := saveGame(v.game, saveDir(), time.Now())
+			if err != nil {
+				v.say("Saving failed: " + err.Error())
+			} else {
+				v.say("Saved " + path)
+			}
+			v.pause.open = false
+			return stay, nil
+		}},
 		{"End game", func(v *boardView) (sceneID, error) { v.pause.over, v.pause.selected = true, 0; return stay, nil }},
 		{"Quit", func(*boardView) (sceneID, error) { return stay, ebiten.Termination }},
 	}

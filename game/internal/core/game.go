@@ -97,7 +97,17 @@ type Game struct {
 	store Goods
 	score int
 	round int
+	seed  uint64 // where the card draws start, so the game can be replayed
 	rng   *rand.Rand
+	log   []Action // everything played so far, in order
+}
+
+// Action is one move in a game: a card played, or the end of a round.
+type Action struct {
+	End     bool       // the round was ended, discarding Discard
+	Discard []TileType // the cards discarded, when End
+	At      Hex        // where the card went, when not End
+	Tile    TileType   // the card played, when not End
 }
 
 // New returns a fresh game on an empty board, drawing cards at random.
@@ -110,8 +120,25 @@ func NewSeeded(seed uint64) *Game {
 		hand:  slices.Clone(startingHand),
 		store: startingStore,
 		round: 1,
+		seed:  seed,
 		rng:   rand.New(rand.NewPCG(seed, 0x9e3779b97f4a7c15)),
 	}
+}
+
+// Restart returns the game as it began: same seed, nothing played, so
+// doing its Actions one by one replays it.
+func (g *Game) Restart() *Game { return NewSeeded(g.seed) }
+
+// Actions returns everything played so far, in order.
+func (g *Game) Actions() []Action { return slices.Clone(g.log) }
+
+// Do plays a: a card (see Place) or the end of the round (see EndRound,
+// whose outcome it returns).
+func (g *Game) Do(a Action) (Economy, error) {
+	if a.End {
+		return g.EndRound(a.Discard...), nil
+	}
+	return Economy{}, g.Place(a.At, a.Tile)
 }
 
 // Board returns the game board.
@@ -227,6 +254,7 @@ func (g *Game) Place(h Hex, t TileType) error {
 	g.store = g.store.Sub(g.PlayCost(h, t))
 	g.play(g.board, h, t)
 	g.hand = slices.Delete(g.hand, i, i+1)
+	g.log = append(g.log, Action{At: h, Tile: t})
 	return nil
 }
 
@@ -269,11 +297,14 @@ func (g *Game) EndRound(discard ...TileType) Economy {
 	g.store = g.store.Add(e.Surplus).Sub(e.Drawn)
 	g.score += e.Points
 	g.round++
+	var dropped []TileType
 	for _, t := range discard {
 		if i := slices.Index(g.hand, t); i >= 0 {
 			g.hand = slices.Delete(g.hand, i, i+1)
+			dropped = append(dropped, t)
 		}
 	}
+	g.log = append(g.log, Action{End: true, Discard: dropped})
 	for len(g.hand) < HandSize {
 		g.hand = append(g.hand, g.draw())
 	}
