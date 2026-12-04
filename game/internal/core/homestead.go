@@ -43,7 +43,16 @@ type Homestead struct {
 }
 
 // Homesteads returns the homestead on every countryside tile that has one.
+// The map is shared: don't change it.
 func (b *Board) Homesteads() map[Hex]Homestead {
+	c := b.cached()
+	if c.homes == nil {
+		c.homes = b.homesteads()
+	}
+	return c.homes
+}
+
+func (b *Board) homesteads() map[Hex]Homestead {
 	// Number the settlements (groups of joined city tiles).
 	group := map[Hex]int{}
 	n := 0

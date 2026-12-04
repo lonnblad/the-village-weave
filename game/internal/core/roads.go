@@ -3,19 +3,21 @@ package core
 import (
 	"cmp"
 	"container/heap"
+	"maps"
 	"slices"
 )
 
 // Roads come in three kinds, each joining the next bigger one:
 //
-//   - Main roads (landsväg) join the settlements into one network. They are
-//     laid one at a time, oldest settlement first: each new road takes the
-//     cheapest way over the countryside from the network built so far (any
-//     settlement already joined, or any road) to the nearest settlement not
-//     yet joined. So a new road branches off an existing one when that is
-//     shorter, and the roads grow into arteries with branches. Fields are
-//     cheap to cross, forests dearer and mountains a last resort; roads
-//     never cross water and never run through another settlement.
+//   - Main roads (landsväg) join the settlements into one network. A road
+//     is laid when a settlement first appears: the cheapest way over the
+//     countryside from the network built so far (any settlement already
+//     joined, or any road) to it. So a new road branches off an existing
+//     one when that is shorter, and the roads grow into arteries with
+//     branches. Once laid, a road stays where it is. Fields are cheap to
+//     cross, forests dearer and mountains a last resort; roads never cross
+//     water and never run through another settlement. A settlement that
+//     can't be reached yet is tried again whenever a tile is placed.
 //   - Village streets join the tiles of one settlement (drawn by the city
 //     tiles themselves).
 //   - Paths join each homestead to the road network: to a main road on its
@@ -41,95 +43,112 @@ func roadCost(t TileType) int {
 	return 0
 }
 
-// Ways returns the main roads and homestead paths on every tile that has
-// one.
-func (b *Board) Ways() map[Hex]Way {
-	out := map[Hex]Way{}
-	link := func(h Hex, d int, path bool) {
-		n := h.Neighbors()[d]
-		w, v := out[h], out[n]
-		if path {
-			w.Path[d], v.Path[(d+3)%6] = true, true
-		} else {
-			w.Road[d], v.Road[(d+3)%6] = true, true
-		}
-		out[h], out[n] = w, v
+// link joins h and its neighbor in direction d with a main road or a path.
+func link(ways map[Hex]Way, h Hex, d int, path bool) {
+	n := h.Neighbors()[d]
+	w, v := ways[h], ways[n]
+	if path {
+		w.Path[d], v.Path[(d+3)%6] = true, true
+	} else {
+		w.Road[d], v.Road[(d+3)%6] = true, true
 	}
+	ways[h], ways[n] = w, v
+}
 
-	// The settlements, oldest first, each as its tiles.
-	group := map[Hex]int{}
-	var groups [][]Hex
-	var age []int
+// layRoads brings the road network up to date after a tile is placed at h:
+// a city joins the network with its settlement, or as a new settlement
+// gets a road of its own; and settlements not yet reached are tried again.
+func (b *Board) layRoads(h Hex) {
+	if b.tiles[h] == City {
+		cluster := b.Cluster(h)
+		first := len(b.linked) == 0
+		joined := first
+		for _, c := range cluster {
+			joined = joined || b.linked[c]
+		}
+		if joined {
+			for _, c := range cluster {
+				b.linked[c] = true
+			}
+		}
+	}
+	// Settlements off the network, oldest first.
+	var waiting [][]Hex
+	seen := map[Hex]bool{}
+	cities := map[Hex]int{}
 	for _, pt := range b.Tiles() {
 		if pt.Type != City {
 			continue
 		}
-		if _, ok := group[pt.Hex]; ok {
+		cities[pt.Hex] = 0
+		if b.linked[pt.Hex] || seen[pt.Hex] {
 			continue
 		}
-		tiles := b.Cluster(pt.Hex)
-		oldest := b.order[tiles[0]]
-		for _, h := range tiles {
-			group[h] = len(groups)
-			oldest = min(oldest, b.order[h])
+		cl := b.Cluster(pt.Hex)
+		for _, c := range cl {
+			seen[c] = true
 		}
-		groups = append(groups, tiles)
-		age = append(age, oldest)
+		waiting = append(waiting, cl)
 	}
-	byAge := make([]int, len(groups))
-	for i := range byAge {
-		byAge[i] = i
+	age := func(cl []Hex) int {
+		a := b.order[cl[0]]
+		for _, c := range cl {
+			a = min(a, b.order[c])
+		}
+		return a
 	}
-	slices.SortFunc(byAge, func(a, c int) int { return cmp.Compare(age[a], age[c]) })
-
-	if len(groups) > 1 {
-		joined := make([]bool, len(groups))
-		joined[byAge[0]] = true
-		onRoad := map[Hex]bool{}
-		for range len(groups) - 1 {
-			var sources []Hex
-			for h, g := range group {
-				if joined[g] {
-					sources = append(sources, h)
-				}
-			}
-			for h := range onRoad {
-				sources = append(sources, h)
-			}
-			path := b.cheapestRoad(sources, func(h Hex) bool { g, ok := group[h]; return ok && !joined[g] }, group)
-			if path == nil {
-				// The rest can't be reached over land; join the oldest of
-				// them as the start of a network of its own.
-				for _, g := range byAge {
-					if !joined[g] {
-						joined[g] = true
-						break
-					}
-				}
-				continue
-			}
-			joined[group[path[len(path)-1]]] = true
-			for i := 0; i+1 < len(path); i++ {
-				for d, n := range path[i].Neighbors() {
-					if n == path[i+1] {
-						link(path[i], d, false)
-					}
-				}
-				if _, isCity := group[path[i+1]]; !isCity {
-					onRoad[path[i+1]] = true
+	slices.SortFunc(waiting, func(x, y []Hex) int { return cmp.Compare(age(x), age(y)) })
+	for _, cl := range waiting {
+		in := map[Hex]bool{}
+		for _, c := range cl {
+			in[c] = true
+		}
+		var sources []Hex
+		for c := range b.linked {
+			sources = append(sources, c)
+		}
+		for r, w := range b.roads {
+			if w.Road != [6]bool{} {
+				if _, isCity := cities[r]; !isCity {
+					sources = append(sources, r)
 				}
 			}
 		}
+		slices.SortFunc(sources, compareHex)
+		path := b.cheapestRoad(sources, func(x Hex) bool { return in[x] }, cities)
+		if path == nil {
+			continue
+		}
+		for i := 0; i+1 < len(path); i++ {
+			for d, n := range path[i].Neighbors() {
+				if n == path[i+1] {
+					link(b.roads, path[i], d, false)
+				}
+			}
+		}
+		for _, c := range cl {
+			b.linked[c] = true
+		}
 	}
+}
 
+// Ways returns the main roads and homestead paths on every tile that has
+// one. The map is shared: don't change it.
+func (b *Board) Ways() map[Hex]Way {
+	c := b.cached()
+	if c.ways != nil {
+		return c.ways
+	}
+	out := maps.Clone(b.roads)
 	// Homestead paths: to the settlement, unless a main road crosses the
 	// homestead's own tile.
 	for h, home := range b.Homesteads() {
 		if out[h].Road != [6]bool{} {
 			continue
 		}
-		link(h, home.Dir, true)
+		link(out, h, home.Dir, true)
 	}
+	c.ways = out
 	return out
 }
 

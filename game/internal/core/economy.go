@@ -206,7 +206,19 @@ func (e Economy) SettlementOf(h Hex) (SettlementEconomy, bool) {
 }
 
 // Economy works out a round's production and needs on the board as it is.
+// Its maps are shared: don't change them.
 func (b *Board) Economy() Economy {
+	c := b.cached()
+	if c.econ == nil {
+		e := b.economy()
+		c.econ = &e
+	}
+	e := *c.econ
+	e.Settlements = slices.Clone(e.Settlements) // FeedFrom changes them
+	return e
+}
+
+func (b *Board) economy() Economy {
 	e := Economy{Yield: map[Hex]Goods{}, Serves: map[Hex][]int{}}
 
 	// The settlements, oldest first.
@@ -280,7 +292,11 @@ func (b *Board) Economy() Economy {
 	}
 
 	// Left-overs travel along the roads to settlements that lack them.
-	links := b.settlementLinks(group, len(e.Settlements))
+	tilesOf := make([][]Hex, len(e.Settlements))
+	for i, st := range e.Settlements {
+		tilesOf[i] = st.Tiles
+	}
+	links := b.settlementLinks(group, tilesOf)
 	for _, r := range Resources() {
 		for i := range e.Settlements {
 			spare := e.Settlements[i].Got[r] - e.Settlements[i].Need[r]
@@ -346,19 +362,15 @@ func (e *Economy) FeedFrom(store Goods) {
 
 // settlementLinks returns, for each settlement, the other settlements it
 // is joined to by main roads, nearest first.
-func (b *Board) settlementLinks(group map[Hex]int, n int) [][]int {
+func (b *Board) settlementLinks(group map[Hex]int, tilesOf [][]Hex) [][]int {
 	ways := b.Ways()
-	out := make([][]int, n)
-	for i := range n {
+	out := make([][]int, len(tilesOf))
+	for i := range tilesOf {
 		dist := map[Hex]int{}
-		var queue []Hex
-		for h, g := range group {
-			if g == i {
-				dist[h] = 0
-				queue = append(queue, h)
-			}
+		queue := slices.Clone(tilesOf[i])
+		for _, h := range queue {
+			dist[h] = 0
 		}
-		slices.SortFunc(queue, compareHex)
 		reached := map[int]int{}
 		for len(queue) > 0 {
 			h := queue[0]
@@ -376,7 +388,7 @@ func (b *Board) settlementLinks(group map[Hex]int, n int) [][]int {
 						reached[g] = dist[nb]
 					}
 					// Carry on through it: its streets join its roads.
-					for _, t := range b.Cluster(nb) {
+					for _, t := range tilesOf[g] {
 						if _, seen := dist[t]; !seen {
 							dist[t] = dist[nb]
 							queue = append(queue, t)
