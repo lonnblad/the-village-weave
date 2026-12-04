@@ -94,3 +94,37 @@ func TestRoadsMeetAtEdgeMiddles(t *testing.T) {
 		}
 	}
 }
+
+func TestEachHomesteadWallsItsOwnLand(t *testing.T) {
+	b := core.NewBoard()
+	b.Place(core.Hex{}, core.City)
+	a, c := core.Hex{Q: 1}, core.Hex{R: 1} // two fields by the hamlet, side by side
+	b.Place(a, core.Grain)
+	b.Place(c, core.Grain)
+	far := core.Hex{Q: 2} // a field beyond a, worked by a's croft
+	b.Place(far, core.Grain)
+	f := factsFor(b)
+	if f.worked[a] == f.worked[c] {
+		t.Fatal("the two fields should have a croft each")
+	}
+	wallBetween := func(x, y core.Hex) int {
+		n := 0
+		for d, nb := range x.Neighbors() {
+			if nb == y {
+				if linksFor(b, f, x).wall[d] {
+					n++
+				}
+				if linksFor(b, f, y).wall[(d+3)%6] {
+					n++
+				}
+			}
+		}
+		return n
+	}
+	if got := wallBetween(a, c); got != 1 {
+		t.Errorf("between two crofts' fields: %d walls, want 1", got)
+	}
+	if got := wallBetween(a, far); got != 0 {
+		t.Errorf("inside one croft's land: %d walls, want 0", got)
+	}
+}

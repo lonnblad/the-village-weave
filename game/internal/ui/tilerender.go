@@ -94,19 +94,19 @@ func linksFor(b *core.Board, f boardFacts, h core.Hex) tileLinks {
 }
 
 // walled reports whether the tile at h, of type t, builds a wall along its
-// edge d towards n (of type nt): round worked land (not on mountains).
-// Joined worked land of one kind shares one enclosure, even when two
-// homesteads work it; where different kinds of worked land meet, the
-// wall goes on one side only.
+// edge d towards n (of type nt): round the land each homestead works (not
+// on mountains). Where two homesteads' land meets, the wall goes on one
+// side only; next to a quarry's mountain, on this side.
 func (f boardFacts) walled(t, nt core.TileType, h, n core.Hex, d int) bool {
-	if _, worked := f.worked[h]; !worked || t == core.Mountain {
+	by, worked := f.worked[h]
+	if !worked || t == core.Mountain {
 		return false
 	}
-	_, nWorked := f.worked[n]
+	nby, nWorked := f.worked[n]
 	switch {
 	case !nWorked || nt == core.Mountain:
 		return true
-	case nt == t:
+	case nby == by:
 		return false
 	}
 	return d < 3
