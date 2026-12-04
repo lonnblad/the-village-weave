@@ -330,13 +330,15 @@ func (v *boardView) Draw(screen *ebiten.Image) {
 	v.hand.Draw(screen, v.game.Store())
 }
 
-// drawRoundPanel shows the round, the score and the store.
+// drawRoundPanel shows the round, the score, and the store with what
+// ending the round adds to it.
 func (v *boardView) drawRoundPanel(screen *ebiten.Image) {
 	store := v.game.Store()
 	var rows []string
 	for _, r := range core.Resources() {
-		if r <= core.ResStone || store[r] > 0 {
-			rows = append(rows, fmt.Sprintf("%s  %d", r, store[r]))
+		if r <= core.ResStone || store[r] > 0 || v.econ.Surplus[r] > 0 {
+			// What the store holds, and what the round will add.
+			rows = append(rows, fmt.Sprintf("%s  %d (%+d)", r, store[r], v.econ.Surplus[r]))
 		}
 	}
 	const x, y, w = 16.0, 46.0, 200.0
