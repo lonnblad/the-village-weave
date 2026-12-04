@@ -62,3 +62,20 @@ func TestNeedsGrowWithEveryHouse(t *testing.T) {
 		t.Errorf("a town of 10 with 2 centres needs %v, want %v", got, want)
 	}
 }
+
+func TestOddUnitsGoToTheOldestSettlement(t *testing.T) {
+	b := NewBoard()
+	b.Place(Hex{}, City)
+	b.Place(Hex{Q: 1}, Forest)
+	b.Place(Hex{Q: 2}, Grain) // two steps from both, not worked: 1 grain
+	b.Place(Hex{Q: 3}, Forest)
+	b.Place(Hex{Q: 4}, City)
+	e := b.Economy()
+	if got := e.Serves[Hex{Q: 2}]; len(got) != 2 {
+		t.Fatalf("(2,0) serves %v, want both", got)
+	}
+	if e.Settlements[0].Got[ResGrain] != 1 || e.Settlements[1].Got[ResGrain] != 0 {
+		t.Errorf("grain went %d to the oldest and %d to the newer, want 1 and 0",
+			e.Settlements[0].Got[ResGrain], e.Settlements[1].Got[ResGrain])
+	}
+}

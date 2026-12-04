@@ -12,6 +12,7 @@ go_library(
         "hexlayout.go",
         "menu.go",
         "palette.go",
+        "pause.go",
         "props.go",
         "screenshot.go",
         "tile_edges.go",

@@ -37,8 +37,8 @@ const (
 // next to the land to place it. Hovering a free spot with a card chosen
 // previews the result, including how neighboring tiles join up. Drag with
 // the right or middle mouse button (or use WASD / arrow keys) to move
-// around, and scroll to zoom. Esc puts the card back, or returns to the
-// menu.
+// around, and scroll to zoom. Esc puts the card back, or opens the game
+// menu (also the Menu button), where the game can be ended.
 //
 // The round panel in the top-left corner shows the round, the score and
 // the store. End the round with the button in the bottom-right corner (or
@@ -51,6 +51,7 @@ type boardView struct {
 	tiles *tileRenderer
 	lake  *lake
 	hand  *handView
+	pause pauseMenu
 
 	zoom, panX, panY float64
 	dragging         bool
@@ -153,12 +154,20 @@ func boardCursor() (x, y float64) {
 }
 
 func (v *boardView) Update() (sceneID, error) {
+	if v.pause.open {
+		return v.pause.update(v)
+	}
 	if inpututil.IsKeyJustPressed(ebiten.KeyEscape) {
 		if _, ok := v.hand.selectedType(); ok {
 			v.hand.deselect()
 		} else {
-			return sceneMenu, nil
+			v.pause.open, v.pause.selected = true, 0
+			return stay, nil
 		}
+	}
+	if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) && cursor().In(menuButton()) {
+		v.pause.open, v.pause.selected = true, 0
+		return stay, nil
 	}
 
 	if v.toastLeft > 0 {
@@ -174,7 +183,7 @@ func (v *boardView) Update() (sceneID, error) {
 	v.updateCamera()
 
 	v.hoverKind = hoverNone
-	if !v.hand.contains(cursor()) && !cursor().In(endRoundButton()) && !v.dragging {
+	if !v.hand.contains(cursor()) && !cursor().In(endRoundButton()) && !cursor().In(menuButton()) && !v.dragging {
 		v.hovered = v.layout().hexAt(boardCursor())
 		switch {
 		case v.boardHas(v.hovered):
@@ -317,7 +326,7 @@ func (v *boardView) Draw(screen *ebiten.Image) {
 	}
 
 	drawCentered(screen,
-		"Choose a card (click or 1–5), then click a free spot  ·  Enter: end round  ·  Right-drag or WASD: move  ·  Scroll: zoom  ·  Esc: back",
+		"Pick a card (1–5), then a free spot  ·  Enter: end round  ·  Right-drag / WASD: move  ·  Scroll: zoom  ·  Esc: menu",
 		v.fonts.small, disp.w/2, 22, colorText)
 	if label != "" {
 		v.drawLabel(screen, label, detail, disp.w/2, 70)
@@ -328,6 +337,10 @@ func (v *boardView) Draw(screen *ebiten.Image) {
 	v.drawRoundPanel(screen)
 	v.drawEndRound(screen)
 	v.hand.Draw(screen, v.game.Store())
+	drawMenuButton(screen, v.fonts)
+	if v.pause.open {
+		v.pause.draw(screen, v)
+	}
 }
 
 // drawRoundPanel shows the round, the score, and the store with what

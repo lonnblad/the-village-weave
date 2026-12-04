@@ -265,7 +265,7 @@ func (b *Board) Economy() Economy {
 			for k, i := range closest {
 				n := share
 				if k < rest {
-					n++ // what doesn't split evenly goes to the oldest
+					n++ // what doesn't split evenly goes to the oldest first
 				}
 				e.Settlements[i].Got[r] += n
 			}
