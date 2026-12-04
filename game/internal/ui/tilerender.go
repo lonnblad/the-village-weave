@@ -58,6 +58,8 @@ type tileLinks struct {
 	site core.TownSite
 	// home is the homestead on a farm, forest or mountain tile.
 	home core.Homestead
+	// way says which edges a main road or a homestead path crosses.
+	way core.Way
 }
 
 // boardFacts is what the tiles need to know about the whole board, worked
@@ -65,16 +67,17 @@ type tileLinks struct {
 type boardFacts struct {
 	sites map[core.Hex]core.TownSite
 	homes map[core.Hex]core.Homestead
+	ways  map[core.Hex]core.Way
 }
 
 func factsFor(b *core.Board) boardFacts {
-	return boardFacts{sites: b.TownSites(), homes: b.Homesteads()}
+	return boardFacts{sites: b.TownSites(), homes: b.Homesteads(), ways: b.Ways()}
 }
 
 // linksFor returns how the tile at h connects to its neighbors on b. f is
 // factsFor(b).
 func linksFor(b *core.Board, f boardFacts, h core.Hex) tileLinks {
-	l := tileLinks{same: b.SameNeighbors(h), town: b.IsTown(h), site: f.sites[h], home: f.homes[h]}
+	l := tileLinks{same: b.SameNeighbors(h), town: b.IsTown(h), site: f.sites[h], home: f.homes[h], way: f.ways[h]}
 	for d, n := range h.Neighbors() {
 		l.townNear[d] = b.IsTown(n)
 		l.near[d], _ = b.At(n)
@@ -279,6 +282,7 @@ func (tr *tileRenderer) render(t core.TileType, seed uint64, ctx tileCtx, res fl
 	gp := pen{dst: ground, ox: cx, oy: cy, u: r, sy: sy}
 	style.ground(gp, rand.New(rand.NewPCG(seed, 1)), ctx)
 	seamGround(gp, rand.New(rand.NewPCG(seed, 3)), ctx, t)
+	wayGround(gp, rand.New(rand.NewPCG(seed, 4)), ctx, t)
 	top := ebiten.NewImage(w, h)
 	// The mask is a hair larger than the hex so neighboring tiles overlap
 	// and no water shows through the seam.

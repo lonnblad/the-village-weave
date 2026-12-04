@@ -92,8 +92,7 @@ Settlements reach out into the land around them (see `core/homestead.go`).
 Every farm, forest or mountain tile next to a city tile has a homestead on
 the side facing the settlement, and the work is never done from a lone
 building: each is a workplace, a cottage and a store around a trodden yard,
-with a footpath towards the settlement that fades out short of the edge
-(through a gap in a field's stone wall).
+with a footpath to the nearest road (see below).
 
 - **Croft (torp)**: a falu red cottage and a grey timber barn (lada). A
   forest croft clears a small rye field beside it; a farm croft keeps a
@@ -110,6 +109,26 @@ with a footpath towards the settlement that fades out short of the edge
 
 Trees and stooks keep off a homestead's ground, and further in front of it
 than behind, so nothing hides the buildings.
+
+Roads come in three widths, each joining the next (see `core/roads.go`):
+
+- **Main roads** (landsväg) join the settlements, gravel with wheel ruts as
+  wide as a cobbled street. They are laid one at a time from the oldest
+  settlement: each new road takes the cheapest way from everything already
+  joined (settlements and roads) to the nearest settlement not yet joined,
+  so new roads branch off old ones and grow into arteries. Fields are cheap
+  to cross, forest dearer and mountains a last resort (a pale band on the
+  terrain, laid onto it like the quarry paths); roads never cross water or
+  run through another settlement.
+  Through a tile a road makes one smooth bend between its two edges.
+- **Village streets** join the tiles of a settlement, narrower gravel that
+  runs on into the town's cobbles.
+- **Paths** join each homestead to a main road on its tile, or else to its
+  village, which carries the path on to its yard. A homestead stands beside
+  a road rather than on it, and its buildings step aside so none stands on
+  or hides its path.
+
+Trees, stooks, stones and walls keep clear of roads and paths.
 
 Boards are drawn in two passes, all tiles' ground and sides first and then
 all props back to front, so a tile's ground never hides the trees, roofs or

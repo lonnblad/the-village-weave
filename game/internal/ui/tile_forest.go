@@ -41,7 +41,7 @@ func forestObjects(p pen, rng *rand.Rand, c tileCtx) []prop {
 		case c.landSeam(d):
 			limit = 0.88 // up to the shared grass strip
 		}
-		if n > limit || c.homeClear(pt[0], pt[1], 0.05) {
+		if n > limit || c.homeClear(pt[0], pt[1], 0.05) || c.onWay(pt[0], pt[1], 0.07) {
 			continue
 		}
 		fringe := !c.same[d] && n > 0.58
@@ -66,7 +66,7 @@ func forestObjects(p pen, rng *rand.Rand, c tileCtx) []prop {
 	}
 	for _, pt := range scatter(rng, 2, 0.7) {
 		r := rand.New(rand.NewPCG(rng.Uint64(), 0))
-		if c.homeClear(pt[0], pt[1], 0.05) {
+		if c.homeClear(pt[0], pt[1], 0.05) || c.onWay(pt[0], pt[1], 0.08) {
 			continue
 		}
 		size := 0.07 + rng.Float64()*0.03
@@ -74,7 +74,7 @@ func forestObjects(p pen, rng *rand.Rand, c tileCtx) []prop {
 	}
 	for _, pt := range scatter(rng, 4, 0.8) {
 		r := rand.New(rand.NewPCG(rng.Uint64(), 0))
-		if c.homeClear(pt[0], pt[1], 0) {
+		if c.homeClear(pt[0], pt[1], 0) || c.onWay(pt[0], pt[1], 0.03) {
 			continue
 		}
 		add(pt[0], pt[1], func(q pen) { berries(q, r) })

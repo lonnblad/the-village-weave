@@ -76,8 +76,8 @@ func grainObjects(p pen, rng *rand.Rand, c tileCtx) []prop {
 			if rng.Float64() < 0.08 {
 				continue
 			}
-			if c.hasHome() && d == c.home.Dir && t > 0.38 && t < 0.62 {
-				continue // a gap where the homestead's path goes out
+			if c.edgeWay(d, t) {
+				continue // a gap where a road or path goes through
 			}
 			x, y := alongEdge(d, t, 0.9+off(t))
 			r := rand.New(rand.NewPCG(rng.Uint64(), 0))
@@ -104,7 +104,7 @@ func grainObjects(p pen, rng *rand.Rand, c tileCtx) []prop {
 			for x := start; x < 1.0; x += 0.2 {
 				y := v + fieldTilt*(x+c.wx) - c.wy
 				n, d := hexNorm(x, y)
-				if n > 0.95 || (!c.same[d] && n > 0.78) || c.homeClear(x, y, 0.04) {
+				if n > 0.95 || (!c.same[d] && n > 0.78) || c.homeClear(x, y, 0.04) || c.onWay(x, y, 0.04) {
 					continue
 				}
 				add(x, y, stookProp)
@@ -113,7 +113,7 @@ func grainObjects(p pen, rng *rand.Rand, c tileCtx) []prop {
 	}
 
 	// A lone field keeps a clearance cairn and a birch in one corner.
-	if c.connections() <= 1 && !c.hasHome() {
+	if c.connections() <= 1 && !c.hasHome() && !c.hasRoad() {
 		corner := rng.IntN(6)
 		for c.same[corner] || c.same[(corner+5)%6] {
 			corner = (corner + 1) % 6
@@ -135,6 +135,9 @@ func grainObjects(p pen, rng *rand.Rand, c tileCtx) []prop {
 		}
 		x, y := alongEdge(d, 0.2+rng.Float64()*0.6, 0.8)
 		r := rand.New(rand.NewPCG(rng.Uint64(), 0))
+		if c.onWay(x, y, 0.03) {
+			continue
+		}
 		add(x, y, func(q pen) { flowers(q, r, flowerBlue, flowerWhite) })
 	}
 	return props
