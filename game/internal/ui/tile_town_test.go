@@ -25,6 +25,11 @@ func randomTownBoard(rng *rand.Rand) *core.Board {
 			b.Place(h, typ)
 		}
 	}
+	for _, pt := range b.Tiles() {
+		if b.IsRinged(pt.Hex) {
+			b.Upgrade(pt.Hex)
+		}
+	}
 	return b
 }
 

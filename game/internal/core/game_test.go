@@ -197,3 +197,71 @@ func TestPreviewPaysAndRecounts(t *testing.T) {
 		t.Error("previewing changed the game")
 	}
 }
+
+func TestUpgrades(t *testing.T) {
+	g := startedGame()              // a hamlet at the middle, a field east, a forest west
+	g.board.Place(Hex{Q: 3}, Grain) // a field away from the hamlet
+	g.board.Place(Hex{Q: 2}, Grain)
+	g.board.Place(Hex{R: 1}, Mountain)
+	g.store = Goods{ResWood: 5, ResStone: 3}
+	g.hand = []TileType{Grain, Grain, Forest, Mountain, Grain}
+
+	tests := []struct {
+		name string
+		h    Hex
+		t    TileType
+		want error
+	}{
+		{"wrong kind", Hex{Q: 1}, Forest, ErrOccupied},
+		{"far from the hamlet", Hex{Q: 3}, Grain, ErrNotWorked},
+		{"a mountain", Hex{R: 1}, Mountain, ErrNoUpgrade},
+		{"a hamlet with no ring", Hex{}, City, ErrNotRinged},
+	}
+	for _, tt := range tests {
+		if err := g.CanPlay(tt.h, tt.t); !errors.Is(err, tt.want) {
+			t.Errorf("%s: %v, want %v", tt.name, err, tt.want)
+		}
+	}
+
+	if err := g.Place(Hex{Q: 1}, Grain); err != nil {
+		t.Fatalf("windmill: %v", err)
+	}
+	if home := g.Board().Homesteads()[Hex{Q: 1}]; home.Trade != Windmill {
+		t.Errorf("the field became %v", home)
+	}
+	if want := (Goods{ResWood: 3, ResStone: 2}); g.Store() != want {
+		t.Errorf("store %v, want %v", g.Store(), want)
+	}
+	if err := g.CanPlay(Hex{Q: 1}, Grain); !errors.Is(err, ErrUpgraded) {
+		t.Errorf("upgrading twice: %v", err)
+	}
+	if err := g.Place(Hex{Q: -1}, Forest); err != nil {
+		t.Fatalf("kiln: %v", err)
+	}
+	if err := g.CanPlay(Hex{Q: 1}, Grain); !errors.Is(err, ErrUpgraded) {
+		t.Errorf("upgrading twice: %v", err)
+	}
+	if e := g.Board().Economy(); e.Yield[Hex{Q: -1}] != (Goods{ResCharcoal: 3}) {
+		t.Errorf("the kiln yields %v", e.Yield[Hex{Q: -1}])
+	}
+}
+
+func TestTownCentreNeedsTheRingAndAFedSettlement(t *testing.T) {
+	g := NewSeeded(1)
+	g.board.Place(Hex{}, City)
+	for _, n := range (Hex{}).Neighbors() {
+		g.board.Place(n, City)
+	}
+	g.hand = []TileType{City}
+	g.store = UpgradeCost(City) // nothing beyond it, and no land: hungry
+	if err := g.CanPlay(Hex{}, City); !errors.Is(err, ErrNotFed) {
+		t.Errorf("a hungry village: %v, want ErrNotFed", err)
+	}
+	g.store = g.store.Add(Goods{ResGrain: 7, ResWood: 7, ResStone: 7})
+	if err := g.Place(Hex{}, City); err != nil {
+		t.Fatalf("centre: %v", err)
+	}
+	if !g.Board().IsTown(Hex{}) {
+		t.Error("no town after upgrading the centre")
+	}
+}

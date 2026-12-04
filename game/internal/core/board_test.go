@@ -27,8 +27,12 @@ func TestIsTown(t *testing.T) {
 		}
 		b.Place(n, City)
 	}
+	if !b.IsRinged(Hex{}) || b.IsTown(Hex{}) {
+		t.Error("a ringed city should be ready for a centre, but not yet a town")
+	}
+	b.Upgrade(Hex{})
 	if !b.IsTown(Hex{}) {
-		t.Error("a city ringed by cities is not a town")
+		t.Error("an upgraded city ringed by cities is not a town")
 	}
 	if b.IsTown(Hex{1, 0}) {
 		t.Error("a city on the edge of the ring is a town")

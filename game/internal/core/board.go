@@ -12,11 +12,14 @@ type Board struct {
 	// order[h] is when the tile at h was first placed (0, 1, 2, ...), so
 	// what a town builds can go to its oldest parts and stay put as it grows.
 	order map[Hex]int
+	// upgraded holds the tiles that have been upgraded: a field to a
+	// windmill, a forest to a charcoal kiln, a city to a town centre.
+	upgraded map[Hex]bool
 }
 
 // NewBoard returns an empty board.
 func NewBoard() *Board {
-	return &Board{tiles: make(map[Hex]TileType), order: make(map[Hex]int)}
+	return &Board{tiles: make(map[Hex]TileType), order: make(map[Hex]int), upgraded: make(map[Hex]bool)}
 }
 
 // Place puts a tile at h, replacing anything already there.
@@ -48,14 +51,28 @@ func (b *Board) SameNeighbors(h Hex) [6]bool {
 	return out
 }
 
-// IsTown reports whether the tile at h is a city with cities on all six
-// sides. Such a city has grown from a village into a town.
-func (b *Board) IsTown(h Hex) bool {
+// IsRinged reports whether the tile at h is a city with cities on all six
+// sides: one that may be upgraded to a town centre.
+func (b *Board) IsRinged(h Hex) bool {
 	if t, ok := b.tiles[h]; !ok || t != City {
 		return false
 	}
 	return b.SameNeighbors(h) == [6]bool{true, true, true, true, true, true}
 }
+
+// IsTown reports whether the tile at h is a town centre: a city ringed by
+// cities that has been upgraded.
+func (b *Board) IsTown(h Hex) bool { return b.upgraded[h] && b.IsRinged(h) }
+
+// Upgrade marks the tile at h as upgraded (see Game.Place for the rules).
+func (b *Board) Upgrade(h Hex) {
+	if _, ok := b.tiles[h]; ok {
+		b.upgraded[h] = true
+	}
+}
+
+// Upgraded reports whether the tile at h has been upgraded.
+func (b *Board) Upgraded(h Hex) bool { return b.upgraded[h] }
 
 // Len returns the number of placed tiles.
 func (b *Board) Len() int { return len(b.tiles) }
@@ -85,5 +102,5 @@ func compareHex(a, b Hex) int {
 // Clone returns an independent copy of the board, for trying out a move
 // (such as previewing a placement) without changing the real one.
 func (b *Board) Clone() *Board {
-	return &Board{tiles: maps.Clone(b.tiles), order: maps.Clone(b.order)}
+	return &Board{tiles: maps.Clone(b.tiles), order: maps.Clone(b.order), upgraded: maps.Clone(b.upgraded)}
 }

@@ -15,10 +15,9 @@ import (
 //	                trees by the field
 //	mountain        quarry: the stonecutter's cottage and a tool shed
 //
-// A settlement that has grown into a town needs more than its crofts can
-// give: its oldest farm neighbor becomes a windmill with the miller's
-// cottage and a grain store, and its oldest forest neighbor a charcoal kiln
-// (kolmila) with the collier's hut and a charcoal shed.
+// A croft can be upgraded (by playing a card of its land on it): a field
+// to a windmill with the miller's cottage and a grain store, a forest to a
+// charcoal kiln (kolmila) with the collier's hut and a charcoal shed.
 
 // Trade is the work done at a homestead.
 type Trade uint8
@@ -60,11 +59,6 @@ func (b *Board) Homesteads() map[Hex]Homestead {
 		}
 		n++
 	}
-	towns := make([]bool, n)
-	for _, t := range b.Towns() {
-		towns[group[t.Centres[0]]] = true
-	}
-
 	// Countryside tiles, oldest first.
 	var land []Hex
 	for _, pt := range b.Tiles() {
@@ -97,29 +91,15 @@ func (b *Board) Homesteads() map[Hex]Homestead {
 			continue
 		}
 		trade := Croft
-		if b.tiles[h] == Mountain {
+		switch {
+		case b.tiles[h] == Mountain:
 			trade = Quarry
+		case b.upgraded[h] && b.tiles[h] == Grain:
+			trade = Windmill
+		case b.upgraded[h] && b.tiles[h] == Forest:
+			trade = CharcoalKiln
 		}
 		out[h] = Homestead{trade, d}
-	}
-	// Each town's windmill and charcoal kiln.
-	for g, isTown := range towns {
-		if !isTown {
-			continue
-		}
-		for _, want := range []struct {
-			land  TileType
-			trade Trade
-		}{{Grain, Windmill}, {Forest, CharcoalKiln}} {
-			for _, h := range land {
-				d, ok := toward(h, g)
-				if !ok || b.tiles[h] != want.land || out[h].Trade != Croft {
-					continue
-				}
-				out[h] = Homestead{want.trade, d}
-				break
-			}
-		}
 	}
 	return out
 }
