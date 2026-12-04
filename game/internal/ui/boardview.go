@@ -421,7 +421,7 @@ func (v *boardView) Draw(screen *ebiten.Image) {
 
 	// With time to spare, render the tiles just off screen, nearest
 	// first, so panning to them finds them ready.
-	if v.tiles.canRender(false) {
+	if v.tiles.canRender(v.tiles.lodFor(v.scale()), false) {
 		mx, my := float64(disp.pw)/2, float64(disp.ph)/2
 		dist := func(h core.Hex) float64 {
 			x, y := l.center(h)

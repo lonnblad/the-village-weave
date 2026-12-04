@@ -37,10 +37,10 @@ type tileArt struct {
 }
 
 type tileKey struct {
-	t      core.TileType
-	seed   uint64
-	links  tileLinks
-	lod    lod  // how much detail the art has
+	t     core.TileType
+	seed  uint64
+	links tileLinks
+	lod   lod // how much detail the art has
 }
 
 // lod is a level of detail. Zoomed out, a stepped renderer first leaves
@@ -306,45 +306,51 @@ func (tr *tileRenderer) drawWhole(dst *ebiten.Image, t core.TileType, h core.Hex
 }
 
 // get returns the tile's art for drawing at scale at level of detail l,
-// and the scale it was rendered at.
+// and the scale it was rendered at. When this frame's render budget is
+// spent it makes do with art at another size or level, and failing that
+// returns nil: the tile shows up in a later frame.
 func (tr *tileRenderer) get(t core.TileType, h core.Hex, links tileLinks, scale float64, l lod) (*tileArt, float64) {
 	k := tileKey{t: t, seed: seedFor(h), links: links, lod: l}
 	want := tr.renderSize(scale)
 	tr.current = want
-	if l == lodMap {
-		return tr.mapAt(k, h, want), want
-	}
 	if a, ok := tr.sizes[want][k]; ok {
 		a.used = tr.frame
 		return a, want
 	}
-	// Use another size if the budget for this frame is spent, preferring
-	// the closest one, then the other of detail and simple, or else the
-	// plain stand-in.
-	if !tr.canRender(false) {
-		other := k
-		other.lod = lodDetail + lodSimple - l
+	if tr.canRender(l, false) {
+		return tr.renderAt(k, h, want), want
+	}
+	if a, res := tr.closest(k, want); a != nil {
+		return a, res
+	}
+	if tr.canRender(l, true) {
+		return tr.renderAt(k, h, want), want
+	}
+	return nil, 0
+}
+
+// closest finds the art for the tile with key k nearest in size to want:
+// at its own level of detail if there is any, else at another one.
+func (tr *tileRenderer) closest(k tileKey, want float64) (*tileArt, float64) {
+	levels := []lod{k.lod, lodDetail + lodSimple - k.lod, lodMap}
+	if k.lod == lodMap {
+		levels = []lod{lodMap, lodSimple, lodDetail}
+	}
+	for _, l := range levels {
+		k.lod = l
 		best, bestRes := (*tileArt)(nil), 0.0
-		for _, k := range []tileKey{k, other} {
-			for res, arts := range tr.sizes {
-				a, ok := arts[k]
-				if ok && (best == nil || math.Abs(math.Log(res/want)) < math.Abs(math.Log(bestRes/want))) {
-					best, bestRes = a, res
-				}
-			}
-			if best != nil {
-				break
+		for res, arts := range tr.sizes {
+			a, ok := arts[k]
+			if ok && (best == nil || math.Abs(math.Log(res/want)) < math.Abs(math.Log(bestRes/want))) {
+				best, bestRes = a, res
 			}
 		}
 		if best != nil {
 			best.used = tr.frame
 			return best, bestRes
 		}
-		if !tr.canRender(true) {
-			return tr.mapAt(k, h, want), want // until its turn
-		}
 	}
-	return tr.renderAt(k, h, links, want), want
+	return nil, 0
 }
 
 // renderSize returns the size to render a tile drawn at scale at: the
@@ -359,16 +365,17 @@ func (tr *tileRenderer) renderSize(scale float64) float64 {
 	return math.Min(scale, maxTileRadius/tr.r)
 }
 
-// canRender reports whether this frame may render another tile: within
-// the budget, or past it the first one for a tile with no image at all
-// (fresh), so tiles keep coming in even when each takes long. Only the
-// board's (stepped) renderer keeps to a budget: cards and the menu show a
-// handful of tiles, and always render them.
-func (tr *tileRenderer) canRender(fresh bool) bool {
+// canRender reports whether this frame may render another tile at level
+// l: within the budget, or past it the first one for a tile with no image
+// at all (fresh), so tiles keep coming in even when each takes long. Only
+// the board's (stepped) renderer keeps to a budget: cards and the menu
+// show a handful of tiles, and always render them. Map art is quick, so
+// only time limits how many of those a frame renders.
+func (tr *tileRenderer) canRender(l lod, fresh bool) bool {
 	if !tr.stepped {
 		return true
 	}
-	if tr.rendered >= maxRendersPerFrame {
+	if l != lodMap && tr.rendered >= maxRendersPerFrame {
 		return false
 	}
 	return time.Since(tr.start) < renderBudget || (fresh && tr.rendered == 0)
@@ -380,26 +387,54 @@ func (tr *tileRenderer) prefetch(t core.TileType, h core.Hex, links tileLinks, s
 	l := tr.lodFor(scale)
 	k := tileKey{t: t, seed: seedFor(h), links: links, lod: l}
 	want := tr.renderSize(scale)
-	if l == lodMap {
-		tr.mapAt(k, h, want) // cheap: no budget needed
-		return true
-	}
 	if a, ok := tr.sizes[want][k]; ok {
 		a.used = tr.frame
 		return true
 	}
-	if !tr.canRender(false) {
+	if !tr.canRender(l, false) {
 		return false
 	}
-	tr.renderAt(k, h, links, want)
+	tr.renderAt(k, h, want)
 	return true
 }
 
-func (tr *tileRenderer) renderAt(k tileKey, h core.Hex, links tileLinks, want float64) *tileArt {
+// renderAt renders the tile with key k at size want, and keeps it.
+func (tr *tileRenderer) renderAt(k tileKey, h core.Hex, want float64) *tileArt {
 	tr.rendered++
-	a := tr.render(k.t, k.seed, newTileCtx(h, links), want, k.lod == lodSimple)
+	tileRenders++
+	t0 := time.Now()
+	ctx := newTileCtx(h, k.links)
+	// Render at twice the size without anti-aliasing, then scale down: it
+	// looks the same and costs a quarter (see vectorAA). Drawing from the
+	// big images also makes Ebitengine fill the queued shapes now, inside
+	// the render budget, rather than when the board draws the tile.
+	vectorAA = false
+	var big *tileArt
+	if k.lod == lodMap {
+		big = tr.renderMap(k.t, k.seed, ctx, want*supersample)
+	} else {
+		big = tr.render(k.t, k.seed, ctx, want*supersample, k.lod == lodSimple)
+	}
+	vectorAA = true
+	a := &tileArt{base: shrink(big.base, supersample), props: shrink(big.props, supersample), cx: big.cx / supersample, cy: big.cy / supersample}
+	big.base.Deallocate()
+	big.props.Deallocate()
+	tileRenderTime += time.Since(t0)
 	tr.store(k, want, a)
 	return a
+}
+
+// supersample is how many times bigger tiles are rendered than shown.
+const supersample = 2
+
+// shrink returns img scaled down by k, smoothly.
+func shrink(img *ebiten.Image, k float64) *ebiten.Image {
+	b := img.Bounds()
+	out := ebiten.NewImage(int(math.Ceil(float64(b.Dx())/k)), int(math.Ceil(float64(b.Dy())/k)))
+	op := &ebiten.DrawImageOptions{Filter: ebiten.FilterLinear}
+	op.GeoM.Scale(1/k, 1/k)
+	out.DrawImage(img, op)
+	return out
 }
 
 // lodFor returns the level of detail tiles drawn at scale are drawn at.
@@ -414,19 +449,6 @@ func (tr *tileRenderer) lodFor(scale float64) lod {
 		return lodSimple
 	}
 	return lodDetail
-}
-
-// mapAt returns the map-view art of the tile with key k at size want,
-// rendering it if need be: it is cheap.
-func (tr *tileRenderer) mapAt(k tileKey, h core.Hex, want float64) *tileArt {
-	k.lod = lodMap
-	if a, ok := tr.sizes[want][k]; ok {
-		a.used = tr.frame
-		return a
-	}
-	a := tr.renderMap(k.t, k.seed, newTileCtx(h, k.links), want)
-	tr.store(k, want, a)
-	return a
 }
 
 func (tr *tileRenderer) store(k tileKey, want float64, a *tileArt) {

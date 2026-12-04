@@ -125,7 +125,7 @@ func (tr *tileRenderer) renderMap(t core.TileType, seed uint64, ctx tileCtx, res
 			}
 		}
 	}
-	if ctx.hasHome() && res >= homesBelow*disp.s {
+	if ctx.hasHome() && res >= homesBelow*disp.s*supersample { // rendered at supersample times the size
 		ex, ey := edgeDir(ctx.home.Dir)
 		mapHouse(up.at(ex*0.5, ey*0.5), faluRed, sod)
 	}
