@@ -17,6 +17,7 @@ func main() {
 	ebiten.SetWindowSize(ui.ScreenWidth, ui.ScreenHeight)
 	ebiten.SetWindowTitle("The Village Weave")
 	ebiten.SetWindowResizingMode(ebiten.WindowResizingModeEnabled)
+	ebiten.SetFullscreen(true) // F11 switches to a window and back
 	if err := ebiten.RunGame(app); err != nil {
 		log.Fatal(err)
 	}

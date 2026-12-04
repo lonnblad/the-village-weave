@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"image"
@@ -27,11 +28,11 @@ const (
 type hoverKind int
 
 const (
-	hoverNone    hoverKind = iota
-	hoverTile              // over a placed tile
-	hoverOpen              // over a free spot where a tile may go
-	hoverUpgrade           // over a tile of the chosen card's kind, to upgrade it
-	hoverBuildOver         // over land, with a city card, to build over it
+	hoverNone      hoverKind = iota
+	hoverTile                // over a placed tile
+	hoverOpen                // over a free spot where a tile may go
+	hoverUpgrade             // over a tile of the chosen card's kind, to upgrade it
+	hoverBuildOver           // over land, with a city card, to build over it
 )
 
 // boardView shows the board on a lake, with the hand of cards below.
@@ -89,7 +90,7 @@ func newBoardView(f *fonts, g *core.Game) *boardView {
 	return &boardView{
 		fonts: f,
 		game:  g,
-		tiles: newTileRenderer(hexSize),
+		tiles: newSteppedTileRenderer(hexSize),
 		lake:  &lake{},
 		hand:  newHandView(f, g.Hand()),
 		zoom:  startZoom,
@@ -303,6 +304,22 @@ func (v *boardView) Update() (sceneID, error) {
 	return stay, nil
 }
 
+// tileOnScreen reports whether a tile of radius r (in pixels) with its top
+// face's centre at (cx, cy) shows on screen: its image reaches a radius to
+// the sides, its headroom (trees, roofs, peaks) above and its sides and
+// shadow below.
+func tileOnScreen(cx, cy, r float64) bool {
+	return cx+1.2*r >= 0 && cx-1.2*r <= float64(disp.pw) &&
+		cy+1.3*r >= 0 && cy-(tileHeadroom+0.8)*r <= float64(disp.ph)
+}
+
+// tileNearScreen reports whether a tile centred at (cx, cy) is within a
+// screen's width or height of the screen.
+func tileNearScreen(cx, cy float64) bool {
+	w, h := float64(disp.pw), float64(disp.ph)
+	return cx > -w && cx < 2*w && cy > -h && cy < 2*h
+}
+
 func (v *boardView) boardHas(h core.Hex) bool {
 	_, ok := v.game.Board().At(h)
 	return ok
@@ -375,14 +392,46 @@ func (v *boardView) Draw(screen *ebiten.Image) {
 	}
 	tiles := board.Tiles()
 	facts := factsFor(board)
+	// Only the tiles on screen: off it, they cost drawing and rendering.
+	type shown struct {
+		pt     core.PlacedTile
+		cx, cy float64
+		links  tileLinks
+	}
+	var visible []shown
+	var near []core.PlacedTile // off screen, but within a screen of it
+	for _, pt := range tiles {
+		cx, cy := l.center(pt.Hex)
+		switch {
+		case tileOnScreen(cx, cy, l.size):
+			visible = append(visible, shown{pt, cx, cy, linksFor(board, facts, pt.Hex)})
+		case tileNearScreen(cx, cy):
+			near = append(near, pt)
+		}
+	}
 	for _, layer := range []tileLayer{layerBase, layerProps} {
-		for _, pt := range tiles {
-			cx, cy := l.center(pt.Hex)
+		for _, s := range visible {
 			alpha := 1.0
-			if v.preview != nil && pt.Hex == v.previewAt && v.hoverKind == hoverOpen {
+			if v.preview != nil && s.pt.Hex == v.previewAt && v.hoverKind == hoverOpen {
 				alpha = 0.85
 			}
-			v.tiles.draw(screen, layer, pt.Type, pt.Hex, linksFor(board, facts, pt.Hex), cx, cy, v.scale(), alpha)
+			v.tiles.draw(screen, layer, s.pt.Type, s.pt.Hex, s.links, s.cx, s.cy, v.scale(), alpha)
+		}
+	}
+
+	// With time to spare, render the tiles just off screen, nearest
+	// first, so panning to them finds them ready.
+	if v.tiles.canRender(false) {
+		mx, my := float64(disp.pw)/2, float64(disp.ph)/2
+		dist := func(h core.Hex) float64 {
+			x, y := l.center(h)
+			return math.Hypot(x-mx, y-my)
+		}
+		slices.SortFunc(near, func(a, b core.PlacedTile) int { return cmp.Compare(dist(a.Hex), dist(b.Hex)) })
+		for _, pt := range near {
+			if !v.tiles.prefetch(pt.Type, pt.Hex, linksFor(board, facts, pt.Hex), v.scale()) {
+				break
+			}
 		}
 	}
 

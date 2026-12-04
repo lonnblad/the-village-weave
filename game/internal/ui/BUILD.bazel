@@ -8,6 +8,7 @@ go_library(
         "display.go",
         "draw.go",
         "fonts.go",
+        "gpu_linux.go",
         "hand.go",
         "hexlayout.go",
         "menu.go",

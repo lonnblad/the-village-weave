@@ -47,3 +47,26 @@ func TestHexNorm(t *testing.T) {
 		t.Errorf("hexNorm(center) = %v, want 0", n)
 	}
 }
+
+func TestSteppedRenderSizesOnlyScaleDown(t *testing.T) {
+	tr := newSteppedTileRenderer(hexSize)
+	anchor := stepAnchor * disp.s
+	if got := tr.renderSize(anchor); math.Abs(got-anchor) > 1e-9 {
+		t.Errorf("the starting zoom renders at %v, want itself (%v)", got, anchor)
+	}
+	seen := map[float64]bool{}
+	for z := minZoom; z <= maxZoom; z *= 1.1 {
+		scale := z * disp.s
+		got := tr.renderSize(scale)
+		if got < scale-1e-9 || got > scale*sizeStep+1e-9 {
+			t.Errorf("scale %.3f renders at %.3f, want between it and %.1f× it", scale, got, sizeStep)
+		}
+		seen[got] = true
+	}
+	if len(seen) > 5 {
+		t.Errorf("zooming all the way renders at %d sizes, want few", len(seen))
+	}
+	if plain := newTileRenderer(hexSize); plain.renderSize(0.93) != 0.93 {
+		t.Error("an unstepped renderer should render at the scale itself")
+	}
+}
