@@ -137,17 +137,21 @@ func (c tileCtx) connections() int {
 // until a tile's turn comes its nearest cached size is scaled to fit.
 // Sizes and tiles that haven't been drawn for a while are dropped.
 type tileRenderer struct {
-	r      float64 // tile radius at scale 1, in pixels
-	sizes  map[float64]map[tileKey]*tileArt
-	frame  int
-	start  time.Time // when the current frame began
-	budget time.Duration
+	r        float64 // tile radius at scale 1, in pixels
+	sizes    map[float64]map[tileKey]*tileArt
+	frame    int
+	start    time.Time // when the current frame began
+	rendered int       // tiles rendered this frame
 }
 
 const (
 	// renderBudget is how long a frame may spend re-rendering tiles that
 	// already have an image at another size.
 	renderBudget = 6 * time.Millisecond
+	// maxRendersPerFrame caps how many tile images are rendered in one
+	// frame: a loaded game shows hundreds of tiles at once, and rendering
+	// them all in its first frame takes gigabytes of GPU memory.
+	maxRendersPerFrame = 8
 	// keepFrames is how long an unused tile image is kept.
 	keepFrames = 90
 	// maxTileRadius caps the rendered tile size, to bound memory on very
@@ -164,6 +168,7 @@ func newTileRenderer(r float64) *tileRenderer {
 func (tr *tileRenderer) newFrame() {
 	tr.frame++
 	tr.start = time.Now()
+	tr.rendered = 0
 	for res, arts := range tr.sizes {
 		for k, a := range arts {
 			if tr.frame-a.used > keepFrames {
@@ -194,9 +199,14 @@ const (
 // draw draws one layer of the tile of type t at h, with its top-face center
 // at (cx, cy), scaled by scale and faded to alpha. links tells how it
 // connects to its neighbors. To draw several tiles,
-// draw all their base layers first, then all their prop layers.
+// draw all their base layers first, then all their prop layers. A tile
+// with no image yet, when this frame's renders are used up, is drawn in a
+// later frame.
 func (tr *tileRenderer) draw(dst *ebiten.Image, layer tileLayer, t core.TileType, h core.Hex, links tileLinks, cx, cy, scale, alpha float64) {
 	art, res := tr.get(t, h, links, scale)
+	if art == nil {
+		return
+	}
 	op := &ebiten.DrawImageOptions{}
 	op.ColorScale.ScaleAlpha(float32(alpha))
 	if k := scale / res; math.Abs(k-1) > 1e-9 {
@@ -222,7 +232,7 @@ func (tr *tileRenderer) drawWhole(dst *ebiten.Image, t core.TileType, h core.Hex
 }
 
 // get returns the tile's art for drawing at scale, and the scale it was
-// rendered at.
+// rendered at; nil when it has none and this frame's renders are used up.
 func (tr *tileRenderer) get(t core.TileType, h core.Hex, links tileLinks, scale float64) (*tileArt, float64) {
 	k := tileKey{t, seedFor(h), links}
 	want := math.Min(scale, maxTileRadius/tr.r)
@@ -232,7 +242,8 @@ func (tr *tileRenderer) get(t core.TileType, h core.Hex, links tileLinks, scale 
 	}
 	// Use another size if the budget for this frame is spent, preferring
 	// the closest one.
-	if time.Since(tr.start) > renderBudget {
+	spent := tr.rendered >= maxRendersPerFrame
+	if spent || time.Since(tr.start) > renderBudget {
 		best, bestRes := (*tileArt)(nil), 0.0
 		for res, arts := range tr.sizes {
 			a, ok := arts[k]
@@ -244,7 +255,11 @@ func (tr *tileRenderer) get(t core.TileType, h core.Hex, links tileLinks, scale 
 			best.used = tr.frame
 			return best, bestRes
 		}
+		if spent {
+			return nil, 0
+		}
 	}
+	tr.rendered++
 	a := tr.render(t, k.seed, newTileCtx(h, links), want)
 	a.used = tr.frame
 	if tr.sizes[want] == nil {

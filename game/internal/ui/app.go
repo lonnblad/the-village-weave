@@ -27,6 +27,7 @@ const (
 	stay sceneID = iota
 	sceneMenu
 	sceneBoard
+	sceneLoad // the list of saved games
 )
 
 // App implements ebiten.Game and switches between scenes.
@@ -34,6 +35,8 @@ type App struct {
 	fonts   *fonts
 	current scene
 	shots   screenshotter
+	start   *core.Game // the game the next board scene plays; nil for a new one
+	replay  bool       // play start back from its beginning
 }
 
 // NewApp returns the app, starting on the main menu.
@@ -43,7 +46,7 @@ func NewApp() (*App, error) {
 		return nil, err
 	}
 	a := &App{fonts: f}
-	a.current = newMenu(f)
+	a.current = newMenu(f, a.startWith)
 	return a, nil
 }
 
@@ -57,12 +60,27 @@ func (a *App) Update() error {
 	}
 	switch next {
 	case sceneMenu:
-		a.current = newMenu(a.fonts)
+		a.current = newMenu(a.fonts, a.startWith)
+	case sceneLoad:
+		a.current = newLoadMenu(a.fonts, a.startWith)
 	case sceneBoard:
-		a.current = newBoardView(a.fonts, core.New())
+		g := a.start
+		if g == nil {
+			g = core.New()
+		}
+		v := newBoardView(a.fonts, g)
+		if a.replay {
+			v.startReplay(g)
+		}
+		a.start, a.replay = nil, false
+		a.current = v
 	}
 	return nil
 }
+
+// startWith makes g the game the next board scene plays (nil for a new
+// one), played back from its start when replay.
+func (a *App) startWith(g *core.Game, replay bool) { a.start, a.replay = g, replay }
 
 func (a *App) Draw(screen *ebiten.Image) {
 	a.fonts.setScale(disp.s)

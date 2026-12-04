@@ -12,37 +12,120 @@ import (
 type menuItem struct {
 	label  string
 	action func() (sceneID, error)
+	// row is the item's place in the column of buttons, when placed;
+	// otherwise it is the item's index. part is the part of the row it
+	// takes: all of it, or the wide left or narrow right part.
+	placed bool
+	row    int
+	part   rowPart
 }
 
-// menu is the main menu: Play and Exit, usable with mouse or keyboard
-// (arrow keys / W / S to move, Enter / Space to choose).
+type rowPart int
+
+const (
+	wholeRow rowPart = iota
+	rowLeft
+	rowRight
+)
+
+// startFunc hands the app the game for the next board scene: nil for a
+// new one, and replay to play a loaded game back from its start.
+type startFunc func(g *core.Game, replay bool)
+
+// maxSavesListed is how many of the newest saved games the load menu lists.
+const maxSavesListed = 7
+
+// menu is the main menu (Play, Load game, Exit) or the list of saved games
+// to load, usable with mouse or keyboard (arrow keys / W / S to move,
+// Enter / Space to choose, Esc to go back).
 type menu struct {
 	fonts    *fonts
 	lake     *lake
 	tiles    *tileRenderer
+	title    string
+	note     string // shown above the items, e.g. when there are none
 	items    []menuItem
+	compact  bool    // a long list of narrower, wider buttons
+	back     sceneID // where Esc goes
 	selected int
 }
 
-func newMenu(f *fonts) *menu {
-	m := &menu{fonts: f, lake: &lake{}, tiles: newTileRenderer(90)}
+// newMenu returns the main menu. Loading a game hands it to start.
+func newMenu(f *fonts, start startFunc) *menu {
+	m := &menu{fonts: f, lake: &lake{}, tiles: newTileRenderer(90), title: "The Village Weave", back: stay}
 	m.items = []menuItem{
-		{label: "Play", action: func() (sceneID, error) { return sceneBoard, nil }},
+		{label: "Play", action: func() (sceneID, error) { start(nil, false); return sceneBoard, nil }},
+		{label: "Load game", action: func() (sceneID, error) { return sceneLoad, nil }},
 		{label: "Exit", action: func() (sceneID, error) { return stay, ebiten.Termination }},
 	}
 	return m
 }
 
-// itemRect returns item i's button, in design units.
+// newLoadMenu returns the list of saved games; choosing one hands it to
+// start.
+func newLoadMenu(f *fonts, start startFunc) *menu {
+	m := &menu{fonts: f, lake: &lake{}, tiles: newTileRenderer(90), title: "Load game", compact: true, back: sceneMenu}
+	saves := listSaves(saveDir())
+	if len(saves) == 0 {
+		m.note = "No saved games yet: save one from the game menu."
+	}
+	open := func(s savedGame, replay bool) func() (sceneID, error) {
+		return func() (sceneID, error) {
+			g, err := s.load()
+			if err != nil {
+				m.note = "Couldn't load " + s.name + ": " + err.Error()
+				return stay, nil
+			}
+			start(g, replay)
+			return sceneBoard, nil
+		}
+	}
+	for i, s := range saves[:min(len(saves), maxSavesListed)] {
+		m.items = append(m.items,
+			menuItem{label: s.label(), action: open(s, false), placed: true, row: i, part: rowLeft},
+			menuItem{label: "Replay", action: open(s, true), placed: true, row: i, part: rowRight},
+		)
+	}
+	row := min(len(saves), maxSavesListed)
+	m.items = append(m.items, menuItem{label: "Back", action: func() (sceneID, error) { return sceneMenu, nil }, placed: true, row: row})
+	return m
+}
+
+// buttonRect returns item i's button, in design units.
+func (m *menu) buttonRect(i int) image.Rectangle {
+	it := m.items[i]
+	if !it.placed {
+		return m.itemRect(i)
+	}
+	r := m.itemRect(it.row)
+	switch it.part {
+	case rowLeft:
+		r.Max.X -= 130
+	case rowRight:
+		r.Min.X = r.Max.X - 120
+	}
+	return r
+}
+
+// itemRect returns the i-th place in the column of buttons, in design
+// units.
 func (m *menu) itemRect(i int) image.Rectangle {
-	const w, h, gap = 240, 64, 20
-	x := int(disp.w-w) / 2
+	w, h, gap := 240, 64, 20
+	if m.compact {
+		w, h, gap = 640, 48, 10
+	}
+	x := (int(disp.w) - w) / 2
 	top := int(disp.h/2) - 10 + i*(h+gap)
+	if m.compact {
+		top = int(disp.h/2) - 210 + i*(h+gap)
+	}
 	return image.Rect(x, top, x+w, top+h)
 }
 
 func (m *menu) Update() (sceneID, error) {
 	switch {
+	case inpututil.IsKeyJustPressed(ebiten.KeyEscape) && m.back != stay:
+		return m.back, nil
 	case inpututil.IsKeyJustPressed(ebiten.KeyArrowDown), inpututil.IsKeyJustPressed(ebiten.KeyS):
 		m.selected = (m.selected + 1) % len(m.items)
 	case inpututil.IsKeyJustPressed(ebiten.KeyArrowUp), inpututil.IsKeyJustPressed(ebiten.KeyW):
@@ -53,7 +136,7 @@ func (m *menu) Update() (sceneID, error) {
 
 	cur := cursor()
 	for i, it := range m.items {
-		if !cur.In(m.itemRect(i)) {
+		if !cur.In(m.buttonRect(i)) {
 			continue
 		}
 		m.selected = i
@@ -83,20 +166,32 @@ func (m *menu) Draw(screen *ebiten.Image) {
 
 	// Title on a parchment banner.
 	const bw, bh = 560.0, 96.0
-	bx, by := (disp.w-bw)/2, disp.h/2-130-bh/2
+	ty := disp.h/2 - 130
+	if m.compact {
+		ty = disp.h/2 - 300
+	}
+	bx, by := (disp.w-bw)/2, ty-bh/2
 	fillRect(screen, bx, by, bw, bh, colorBackground)
 	strokeRect(screen, bx, by, bw, bh, 3, colorButtonEdge)
-	drawCentered(screen, "The Village Weave", m.fonts.title, disp.w/2, disp.h/2-130, colorText)
+	drawCentered(screen, m.title, m.fonts.title, disp.w/2, ty, colorText)
+	if m.note != "" {
+		_, y, _, _ := rectF(m.itemRect(0))
+		drawCentered(screen, m.note, m.fonts.small, disp.w/2, y-24, colorText)
+	}
 
 	for i, it := range m.items {
 		fill := colorButton
 		if i == m.selected {
 			fill = colorButtonHover
 		}
-		r := m.itemRect(i)
+		r := m.buttonRect(i)
 		x, y, w, h := rectF(r)
 		fillRect(screen, x, y, w, h, fill)
 		strokeRect(screen, x, y, w, h, 2, colorButtonEdge)
-		drawCentered(screen, it.label, m.fonts.button, x+w/2, y+h/2, colorText)
+		face := m.fonts.button
+		if m.compact {
+			face = m.fonts.small
+		}
+		drawCentered(screen, it.label, face, x+w/2, y+h/2, colorText)
 	}
 }
