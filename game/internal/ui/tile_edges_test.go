@@ -60,7 +60,7 @@ func TestLinksForKnowsNeighborTypes(t *testing.T) {
 	n := h.Neighbors()
 	b.Place(n[0], core.Grain)
 	b.Place(n[3], core.City)
-	l := linksFor(b, h)
+	l := linksFor(b, nil, h)
 	want := [6]core.TileType{core.Grain, 0, 0, core.City, 0, 0}
 	if l.near != want {
 		t.Errorf("near = %v, want %v", l.near, want)

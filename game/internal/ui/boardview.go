@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"fmt"
 	"math"
 	"math/rand/v2"
 
@@ -199,6 +200,7 @@ func (v *boardView) Draw(screen *ebiten.Image) {
 		board = v.preview
 	}
 	tiles := board.Tiles()
+	sites := board.TownSites()
 	for _, layer := range []tileLayer{layerBase, layerProps} {
 		for _, pt := range tiles {
 			cx, cy := l.center(pt.Hex)
@@ -206,17 +208,19 @@ func (v *boardView) Draw(screen *ebiten.Image) {
 			if v.preview != nil && pt.Hex == v.previewAt {
 				alpha = 0.85
 			}
-			v.tiles.draw(screen, layer, pt.Type, pt.Hex, linksFor(board, pt.Hex), cx, cy, v.scale(), alpha)
+			v.tiles.draw(screen, layer, pt.Type, pt.Hex, linksFor(board, sites, pt.Hex), cx, cy, v.scale(), alpha)
 		}
 	}
 
 	label := ""
 	switch v.hoverKind {
 	case hoverTile:
-		cx, cy := l.center(v.hovered)
-		strokePath(screen, hexTopPath(cx, cy, l.size-2*px, tileSquash), float32(4*px), colorHighlight)
-		t, _ := v.game.Board().At(v.hovered)
-		label = t.String()
+		// The whole group of joined tiles lights up, and the label tells
+		// what it amounts to.
+		b := v.game.Board()
+		group := b.Cluster(v.hovered)
+		drawGroup(screen, l, group, px)
+		label = groupLabel(b, v.hovered, len(group))
 	case hoverOpen:
 		cx, cy := l.center(v.hovered)
 		if t, ok := v.hand.selectedType(); ok {
@@ -235,6 +239,53 @@ func (v *boardView) Draw(screen *ebiten.Image) {
 		drawLabel(screen, label, v.fonts.button, disp.w/2, 70)
 	}
 	v.hand.Draw(screen)
+}
+
+// drawGroup tints a group of tiles and outlines it as one shape.
+func drawGroup(dst *ebiten.Image, l hexLayout, group []core.Hex, px float64) {
+	in := make(map[core.Hex]bool, len(group))
+	for _, h := range group {
+		in[h] = true
+	}
+	flat := pen{dst: dst, u: 1, sy: 1}
+	for _, h := range group {
+		cx, cy := l.center(h)
+		fillPath(dst, hexTopPath(cx, cy, l.size, tileSquash), colorGroupFill)
+	}
+	for _, h := range group {
+		cx, cy := l.center(h)
+		for d, n := range h.Neighbors() {
+			if in[n] {
+				continue
+			}
+			a, b := edgeCorners(d)
+			ax, ay := corner(cx, cy, l.size, tileSquash, a)
+			bx, by := corner(cx, cy, l.size, tileSquash, b)
+			flat.line(ax, ay, bx, by, 4*px, colorHighlight)
+			flat.circle(ax, ay, 2*px, colorHighlight)
+		}
+	}
+}
+
+// groupLabel describes the group of tiles that the tile at h belongs to:
+// for a settlement how far it has grown, otherwise its size.
+func groupLabel(b *core.Board, h core.Hex, tiles int) string {
+	if s, ok := b.SettlementAt(h); ok {
+		label := fmt.Sprintf("%s  ·  %s", s.Level, plural(s.Tiles, "city tile"))
+		if s.Centres > 0 {
+			label += "  ·  " + plural(s.Centres, "town centre")
+		}
+		return label
+	}
+	t, _ := b.At(h)
+	return fmt.Sprintf("%s  ·  %s", t, plural(tiles, "tile"))
+}
+
+func plural(n int, what string) string {
+	if n == 1 {
+		return "1 " + what
+	}
+	return fmt.Sprintf("%d %ss", n, what)
 }
 
 // drawLabel draws text on a small parchment plate, in design units.

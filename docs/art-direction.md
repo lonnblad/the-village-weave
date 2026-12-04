@@ -33,8 +33,11 @@ type:
   takes the villages' roads in from the east, west, north-west and
   south-east: the gravel narrows into cobbled streets lined with houses
   that meet at a small square with a pump. Villages in the other directions
-  join those roads through their neighbors. Towards the villages the town
-  ends in a green fringe. The town's houses stand in rows packed wall to
+  join those roads through their neighbors. The town's yard is one smooth
+  shape drawn from its centres, like drops of water running together, so
+  joined towns share a rounded edge instead of hexagon corners; the
+  village gravel turns to cobbles where it crosses that edge, and the
+  streets and rows stop just inside it. The town's houses stand in rows packed wall to
   wall between the roads. Where towns join, the rows and the narrow
   cobbled streets between them are laid out board-wide, so they carry on
   across the tiles, and every house stays inside its own tile so two tiles
@@ -52,6 +55,20 @@ type:
 - **Grain**: field strips are laid out in board-wide coordinates, so they
   continue straight across neighboring grain tiles. Other edges get a grass
   margin and a dry-stone wall; a lone field keeps its clearance cairn.
+
+**Town milestones.** Neighboring town centres make up one town, and the
+town builds more as it gains centres (see `core/town.go`): a church, an
+inn and a general store at one centre (market town); a bakery and a smithy
+at two (town); a town hall on a large square, an apothecary and a school at
+four (city); another church for every six centres beyond that. Landmarks go
+to the oldest centres first, so nothing moves as the town grows; only the
+town hall seeks the town's heart. The church and the town hall stand in the
+north-east pocket of their tile, which no road crosses, facing the square,
+the church in a green churchyard. Shops are townhouses with a hanging sign
+(a blue tankard for the inn, a gilt kringla for the baker, a black sign
+with a mortar for the apothecary); the store has barrels by the door, the
+school a bell turret, and the smithy is a low tarred forge with its fire
+glowing, on the plot nearest the edge of town.
 
 Different kinds of land should meet in harmony too, not at a sharp hex
 line. Each tile also knows its neighbors' types:

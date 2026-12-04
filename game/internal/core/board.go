@@ -9,11 +9,14 @@ import (
 // Board holds the tiles placed on the hex grid.
 type Board struct {
 	tiles map[Hex]TileType
+	// order[h] is when the tile at h was first placed (0, 1, 2, ...), so
+	// what a town builds can go to its oldest parts and stay put as it grows.
+	order map[Hex]int
 }
 
 // NewBoard returns an empty board.
 func NewBoard() *Board {
-	return &Board{tiles: make(map[Hex]TileType)}
+	return &Board{tiles: make(map[Hex]TileType), order: make(map[Hex]int)}
 }
 
 // NewStarterBoard returns a small landscape of two rings around a village,
@@ -47,7 +50,12 @@ func NewStarterBoard() *Board {
 }
 
 // Place puts a tile at h, replacing anything already there.
-func (b *Board) Place(h Hex, t TileType) { b.tiles[h] = t }
+func (b *Board) Place(h Hex, t TileType) {
+	if _, ok := b.tiles[h]; !ok {
+		b.order[h] = len(b.order)
+	}
+	b.tiles[h] = t
+}
 
 // At returns the tile at h and whether there is one.
 func (b *Board) At(h Hex) (TileType, bool) {
@@ -107,5 +115,5 @@ func compareHex(a, b Hex) int {
 // Clone returns an independent copy of the board, for trying out a move
 // (such as previewing a placement) without changing the real one.
 func (b *Board) Clone() *Board {
-	return &Board{tiles: maps.Clone(b.tiles)}
+	return &Board{tiles: maps.Clone(b.tiles), order: maps.Clone(b.order)}
 }
