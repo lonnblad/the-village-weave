@@ -120,7 +120,7 @@ func (b *Board) yield(h Hex, homes map[Hex]Homestead) Goods {
 	case Grain:
 		return one(ResGrain, n)
 	case Forest:
-		return one(ResWood, n)
+		return one(ResWood, n+1) // wood builds and keeps the houses: forests give more
 	case Mountain:
 		return one(ResStone, n)
 	}

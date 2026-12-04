@@ -30,7 +30,7 @@ const HandSize = 5
 var startingHand = []TileType{Grain, Grain, Forest, Forest, City}
 
 // startingStore is what the player starts with.
-var startingStore = Goods{ResGrain: 3, ResWood: 3}
+var startingStore = Goods{ResGrain: 2, ResWood: 2, ResStone: 1} // one city
 
 // deck says how often each card is drawn. The deck never runs out.
 var deck = []struct {
@@ -42,7 +42,7 @@ var deck = []struct {
 // the player can never get stuck.
 func Cost(t TileType) Goods {
 	if t == City {
-		return Goods{ResGrain: 3, ResWood: 3}
+		return Goods{ResGrain: 2, ResWood: 2, ResStone: 1}
 	}
 	return Goods{}
 }
