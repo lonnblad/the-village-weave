@@ -10,15 +10,27 @@ var sqrt3 = math.Sqrt(3)
 
 // hexLayout converts between hex coordinates and screen pixels for
 // pointy-top hexes of circumradius size, centered on origin. sy squashes the
-// grid vertically to give the board a tilted, three-quarter view.
+// grid vertically to give the board a tilted, three-quarter view, and rot
+// turns the board rot sixths of a turn counter-clockwise.
 type hexLayout struct {
 	size             float64
 	sy               float64
 	originX, originY float64
+	rot              int
+}
+
+// rotateHex turns h k sixths of a turn counter-clockwise about the middle
+// of the board.
+func rotateHex(h core.Hex, k int) core.Hex {
+	for range ((k % 6) + 6) % 6 {
+		h = core.Hex{Q: h.Q + h.R, R: -h.Q}
+	}
+	return h
 }
 
 // center returns the pixel center of h's top face.
 func (l hexLayout) center(h core.Hex) (x, y float64) {
+	h = rotateHex(h, l.rot)
 	x = l.size * sqrt3 * (float64(h.Q) + float64(h.R)/2)
 	y = l.size * 1.5 * float64(h.R) * l.sy
 	return x + l.originX, y + l.originY
@@ -36,7 +48,7 @@ func (l hexLayout) hexAt(x, y float64) core.Hex {
 	x, y = x-l.originX, (y-l.originY)/l.sy
 	q := (sqrt3/3*x - y/3) / l.size
 	r := (2.0 / 3 * y) / l.size
-	return roundHex(q, r)
+	return rotateHex(roundHex(q, r), -l.rot)
 }
 
 // roundHex rounds fractional axial coordinates to the nearest hex.

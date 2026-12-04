@@ -31,6 +31,7 @@ go_library(
         "tile_townshape.go",
         "tile_village.go",
         "tilerender.go",
+        "turn.go",
     ],
     importpath = "github.com/lonnblad/the-village-weave/game/internal/ui",
     visibility = ["//game:__subpackages__"],

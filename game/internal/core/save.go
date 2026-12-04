@@ -8,7 +8,9 @@ import (
 )
 
 // saveVersion is the version of the save format written by Game.Save.
-const saveVersion = 2
+// Version 2 saves are played by the rules before windmills and kilns moved
+// onto worked land (see Game.rules), and are written back as version 2.
+const saveVersion = 3
 
 // savedGame is a game as written to a save file: its seed and every move,
 // so loading replays it exactly, plus the round and score to show without
@@ -44,6 +46,9 @@ func (g *Game) Save() ([]byte, error) {
 		Score:   g.score,
 		Actions: make([]savedAction, 0, len(g.log)),
 	}
+	if g.rules == rulesHomeUpgrades {
+		s.Version = 2
+	}
 	for _, a := range g.log {
 		if a.End {
 			sa := savedAction{End: true}
@@ -78,7 +83,7 @@ func readSave(data []byte) (savedGame, error) {
 	if err := json.Unmarshal(data, &s); err != nil {
 		return s, fmt.Errorf("%w: %v", ErrBadSave, err)
 	}
-	if s.Version != saveVersion {
+	if s.Version != saveVersion && s.Version != 2 {
 		return s, fmt.Errorf("%w: version %d", ErrBadSave, s.Version)
 	}
 	return s, nil
@@ -95,6 +100,9 @@ func Load(data []byte) (*Game, error) {
 		return nil, fmt.Errorf("%w: seed %q", ErrBadSave, s.Seed)
 	}
 	g := NewSeeded(seed)
+	if s.Version == 2 {
+		g.setRules(rulesHomeUpgrades)
+	}
 	for i, sa := range s.Actions {
 		a := Action{End: sa.End, At: Hex{sa.Q, sa.R}}
 		if sa.End {

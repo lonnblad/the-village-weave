@@ -199,9 +199,11 @@ func TestPreviewPaysAndRecounts(t *testing.T) {
 }
 
 func TestUpgrades(t *testing.T) {
-	g := startedGame()              // a hamlet at the middle, a field east, a forest west
-	g.board.Place(Hex{Q: 3}, Grain) // a field away from the hamlet
-	g.board.Place(Hex{Q: 2}, Grain)
+	g := startedGame() // a hamlet at the middle, a croft field east, a croft forest west
+	for q := 2; q <= 4; q++ {
+		g.board.Place(Hex{Q: q}, Grain) // the croft works 2 and 3; 4 is too far
+	}
+	g.board.Place(Hex{Q: -2}, Forest) // worked by the forest croft
 	g.board.Place(Hex{R: 1}, Mountain)
 	g.store = Goods{ResWood: 5, ResStone: 3}
 	g.hand = []TileType{Grain, Grain, Forest, Mountain, Grain}
@@ -212,10 +214,16 @@ func TestUpgrades(t *testing.T) {
 		t    TileType
 		want error
 	}{
-		{"wrong kind", Hex{Q: 1}, Forest, ErrOccupied},
-		{"far from the hamlet", Hex{Q: 3}, Grain, ErrNotWorked},
+		{"wrong kind", Hex{Q: 2}, Forest, ErrOccupied},
+		{"far from the croft", Hex{Q: 4}, Grain, ErrNotWorked},
+		{"the croft itself", Hex{Q: 1}, Grain, ErrIsHomestead},
 		{"a mountain", Hex{R: 1}, Mountain, ErrNoUpgrade},
 		{"a hamlet with no ring", Hex{}, City, ErrNotRinged},
+	}
+	poor := *g
+	poor.store = Goods{}
+	if err := poor.CanPlay(Hex{Q: 2}, Grain); !errors.Is(err, ErrCantAfford) {
+		t.Errorf("a windmill with an empty store: %v, want ErrCantAfford", err)
 	}
 	for _, tt := range tests {
 		if err := g.CanPlay(tt.h, tt.t); !errors.Is(err, tt.want) {
@@ -223,26 +231,83 @@ func TestUpgrades(t *testing.T) {
 		}
 	}
 
-	if err := g.Place(Hex{Q: 1}, Grain); err != nil {
+	if err := g.Place(Hex{Q: 2}, Grain); err != nil {
 		t.Fatalf("windmill: %v", err)
 	}
-	if home := g.Board().Homesteads()[Hex{Q: 1}]; home.Trade != Windmill {
-		t.Errorf("the field became %v", home)
+	if home := g.Board().Homesteads()[Hex{Q: 1}]; home.Trade != Croft {
+		t.Errorf("the croft became %v", home)
+	}
+	if mill := g.Board().Workshops()[Hex{Q: 2}]; mill != (Homestead{Windmill, West}) {
+		t.Errorf("the worked field became %+v, want a windmill facing west, to its croft", mill)
 	}
 	if want := (Goods{ResWood: 3, ResStone: 2}); g.Store() != want {
 		t.Errorf("store %v, want %v", g.Store(), want)
 	}
-	if err := g.CanPlay(Hex{Q: 1}, Grain); !errors.Is(err, ErrUpgraded) {
+	if err := g.CanPlay(Hex{Q: 2}, Grain); !errors.Is(err, ErrUpgraded) {
 		t.Errorf("upgrading twice: %v", err)
 	}
-	if err := g.Place(Hex{Q: -1}, Forest); err != nil {
+	if err := g.Place(Hex{Q: -2}, Forest); err != nil {
 		t.Fatalf("kiln: %v", err)
 	}
-	if err := g.CanPlay(Hex{Q: 1}, Grain); !errors.Is(err, ErrUpgraded) {
-		t.Errorf("upgrading twice: %v", err)
+	e := g.Board().Economy()
+	if e.Yield[Hex{Q: -2}] != (Goods{ResCharcoal: 3}) || e.Yield[Hex{Q: 2}] != (Goods{ResFlour: 3}) {
+		t.Errorf("the kiln yields %v, the windmill %v", e.Yield[Hex{Q: -2}], e.Yield[Hex{Q: 2}])
 	}
-	if e := g.Board().Economy(); e.Yield[Hex{Q: -1}] != (Goods{ResCharcoal: 3}) {
-		t.Errorf("the kiln yields %v", e.Yield[Hex{Q: -1}])
+	// The windmill keeps its croft when nearer land is laid.
+	g.board.Place(Hex{Q: 1, R: -1}, Grain)
+	if by := g.Board().WorkedBy()[Hex{Q: 2}]; by != (Hex{Q: 1}) {
+		t.Errorf("the windmill is worked by %v", by)
+	}
+}
+
+func TestGamesUnderTheOldRulesUpgradeTheCroft(t *testing.T) {
+	g := startedGame()
+	g.setRules(rulesHomeUpgrades)
+	g.store = Goods{ResWood: 5, ResStone: 3}
+	g.hand = []TileType{Grain}
+	if err := g.Place(Hex{Q: 1}, Grain); err != nil {
+		t.Fatalf("windmill on the croft: %v", err)
+	}
+	if home := g.Board().Homesteads()[Hex{Q: 1}]; home.Trade != Windmill {
+		t.Errorf("the croft became %v", home)
+	}
+	if got := g.Board().Economy().Yield[Hex{Q: 1}]; got != (Goods{ResFlour: 3}) {
+		t.Errorf("the windmill yields %v", got)
+	}
+}
+
+func TestUndoTakesBackTheLastCard(t *testing.T) {
+	g := NewSeeded(3)
+	if g.CanUndo() {
+		t.Error("a new game can undo")
+	}
+	playSome(g, 2)
+	g.Place(Hex{}, City) // whatever fits, or nothing
+	for _, h := range g.OpenSpots() {
+		if g.CanPlay(h, g.Hand()[0]) == nil {
+			if err := g.Place(h, g.Hand()[0]); err != nil {
+				t.Fatal(err)
+			}
+			break
+		}
+	}
+	if !g.CanUndo() {
+		t.Fatal("can't undo a card played this round")
+	}
+	before := g.Actions()
+	want := g.Restart()
+	for _, a := range before[:len(before)-1] {
+		want.Do(a)
+	}
+	if err := g.Undo(); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(g.Hand(), want.Hand()) || g.Store() != want.Store() || g.Board().Len() != want.Board().Len() || len(g.Actions()) != len(before)-1 {
+		t.Errorf("after undo: hand %v store %v, want hand %v store %v", g.Hand(), g.Store(), want.Hand(), want.Store())
+	}
+	g.EndRound()
+	if g.CanUndo() || !errors.Is(g.Undo(), ErrCantUndo) {
+		t.Error("ending a round can be undone")
 	}
 }
 

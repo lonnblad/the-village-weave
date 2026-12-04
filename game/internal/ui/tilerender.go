@@ -3,6 +3,7 @@ package ui
 import (
 	"cmp"
 	"image/color"
+	"maps"
 	"math"
 	"math/rand/v2"
 	"slices"
@@ -58,6 +59,28 @@ const (
 // line-work; below mapBelow it becomes a map.
 const simpleBelow = 0.6
 
+// homesAndWorkshops returns the homesteads and the workshops on worked
+// land together: a windmill or kiln on a croft's land is drawn like a
+// homestead of its own, facing its croft.
+func homesAndWorkshops(b *core.Board) map[core.Hex]core.Homestead {
+	homes, shops := b.Homesteads(), b.Workshops()
+	if len(shops) == 0 {
+		return homes
+	}
+	out := maps.Clone(homes)
+	maps.Copy(out, shops)
+	return out
+}
+
+// workAt returns the homestead or workshop at h, if there is one.
+func workAt(b *core.Board, h core.Hex) (core.Homestead, bool) {
+	if home, ok := b.Homesteads()[h]; ok {
+		return home, true
+	}
+	shop, ok := b.Workshops()[h]
+	return shop, ok
+}
+
 // tileLinks describes how a tile connects to its neighbors. Directions are
 // core.East, core.NorthEast, ...
 type tileLinks struct {
@@ -76,6 +99,9 @@ type tileLinks struct {
 	home core.Homestead
 	// way says which edges a main road or a homestead path crosses.
 	way core.Way
+	// rot is how far the board is turned (see hexLayout): the other
+	// fields are as seen on screen, turned with it.
+	rot int
 	// wall says which edges a dry-stone wall runs along: round the land
 	// one homestead works, on one side of each edge only; wallNear when the
 	// neighbor builds one along the shared edge on its side.
@@ -92,7 +118,7 @@ type boardFacts struct {
 }
 
 func factsFor(b *core.Board) boardFacts {
-	return boardFacts{sites: b.TownSites(), homes: b.Homesteads(), ways: b.Ways(), worked: b.WorkedBy()}
+	return boardFacts{sites: b.TownSites(), homes: homesAndWorkshops(b), ways: b.Ways(), worked: b.WorkedBy()}
 }
 
 // linksFor returns how the tile at h connects to its neighbors on b. f is
@@ -107,6 +133,25 @@ func linksFor(b *core.Board, f boardFacts, h core.Hex) tileLinks {
 		l.wallNear[d] = f.walled(l.near[d], t, n, h, (d+3)%6)
 	}
 	return l
+}
+
+// rotated returns the links as seen with the board turned k sixths of a
+// turn counter-clockwise: what lies in direction d lies in d+k on screen.
+func (l tileLinks) rotated(k int) tileLinks {
+	k = ((k % 6) + 6) % 6
+	if k == 0 {
+		return l
+	}
+	out := l
+	out.rot = k
+	for d := range 6 {
+		e := (d + k) % 6
+		out.same[e], out.townNear[e], out.near[e] = l.same[d], l.townNear[d], l.near[d]
+		out.wall[e], out.wallNear[e] = l.wall[d], l.wallNear[d]
+		out.way.Road[e], out.way.Path[e] = l.way.Road[d], l.way.Path[d]
+	}
+	out.home.Dir = (l.home.Dir + k) % 6
+	return out
 }
 
 // walled reports whether the tile at h, of type t, builds a wall along its
@@ -137,6 +182,7 @@ type tileCtx struct {
 }
 
 func newTileCtx(h core.Hex, links tileLinks) tileCtx {
+	h = rotateHex(h, links.rot) // where it shows, for patterns across tiles
 	return tileCtx{
 		tileLinks: links,
 		wx:        sqrt3 * (float64(h.Q) + float64(h.R)/2),

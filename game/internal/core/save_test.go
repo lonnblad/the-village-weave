@@ -91,3 +91,45 @@ func TestLoadBadSave(t *testing.T) {
 		}
 	}
 }
+
+func TestOldSavesLoadUnderTheirRules(t *testing.T) {
+	// A game under the old rules, upgrading crofts whenever it can.
+	g := NewSeeded(5)
+	g.setRules(rulesHomeUpgrades)
+	upgraded := 0
+	for range 40 {
+		for _, c := range g.Hand() {
+			spots := g.OpenSpots()
+			for _, pt := range g.Board().Tiles() {
+				spots = append([]Hex{pt.Hex}, spots...)
+			}
+			for _, h := range spots {
+				if g.CanPlay(h, c) == nil {
+					if g.IsUpgrade(h, c) && c != City {
+						upgraded++
+					}
+					_ = g.Place(h, c)
+					break
+				}
+			}
+		}
+		g.EndRound()
+	}
+	if upgraded == 0 {
+		t.Fatal("the game upgraded no croft")
+	}
+	data, err := g.Save()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s, _ := readSave(data); s.Version != 2 {
+		t.Errorf("saved as version %d, want 2", s.Version)
+	}
+	loaded, err := Load(data)
+	if err != nil {
+		t.Fatalf("loading it: %v", err)
+	}
+	if loaded.Score() != g.Score() || loaded.Board().Len() != g.Board().Len() {
+		t.Errorf("loaded score %d, %d tiles; want %d, %d", loaded.Score(), loaded.Board().Len(), g.Score(), g.Board().Len())
+	}
+}

@@ -123,3 +123,73 @@ func TestEveryCentreAddsAPointPerTile(t *testing.T) {
 		}
 	}
 }
+
+func TestNewLandGoesToTheCroftWithRoom(t *testing.T) {
+	b := NewBoard()
+	b.Place(Hex{}, City)
+	b.Place(Hex{Q: 1}, Grain) // a croft, working the next two east
+	b.Place(Hex{Q: 2}, Grain)
+	b.Place(Hex{Q: 3}, Grain)
+	b.Place(Hex{Q: 1, R: -1}, Grain) // a second croft, on its own
+	full := map[Hex]Hex{{Q: 2}: {Q: 1}, {Q: 3}: {Q: 1}}
+	for h, want := range full {
+		if got := b.WorkedBy()[h]; got != want {
+			t.Fatalf("%v is worked by %v, want %v", h, got, want)
+		}
+	}
+	// Land beside both: the first is full, so it goes to the second, and
+	// the first keeps what it works.
+	b.Place(Hex{Q: 2, R: -1}, Grain)
+	if got := b.WorkedBy()[Hex{Q: 2, R: -1}]; got != (Hex{Q: 1, R: -1}) {
+		t.Errorf("the new field is worked by %v, want the croft with room", got)
+	}
+	for h, want := range full {
+		if got := b.WorkedBy()[h]; got != want {
+			t.Errorf("%v moved to %v, want it kept by %v", h, got, want)
+		}
+	}
+}
+
+func TestACroftFoundedOnWorkedLandFreesItsPlace(t *testing.T) {
+	b := NewBoard()
+	b.Place(Hex{}, City)
+	b.Place(Hex{Q: 1}, Grain)      // a croft
+	b.Place(Hex{Q: 2}, Grain)      // worked by it
+	b.Place(Hex{Q: 3}, Grain)      // worked by it
+	b.Place(Hex{Q: 4}, Grain)      // too far: no room
+	b.Place(Hex{Q: 2, R: 1}, City) // a hamlet beside (2,0) and (3,0): crofts of their own now
+	w := b.WorkedBy()
+	for _, h := range []Hex{{Q: 2}, {Q: 3}} {
+		if w[h] != h {
+			t.Errorf("%v is worked by %v, want itself", h, w[h])
+		}
+	}
+	// The first croft lost its land and looks for more; (4,0) is worked.
+	if _, ok := w[Hex{Q: 4}]; !ok {
+		t.Error("(4,0) is left unworked though crofts have room")
+	}
+}
+
+func TestLandOfACroftBuiltOverGoesToTheNearestCroft(t *testing.T) {
+	b := NewBoard()
+	b.Place(Hex{}, City)
+	b.Place(Hex{Q: 0, R: -1}, Grain)  // croft A
+	b.Place(Hex{Q: -1, R: -1}, Grain) // worked by A
+	b.Place(Hex{Q: -1, R: -2}, Grain) // worked by A
+	b.Place(Hex{Q: -2, R: 0}, Grain)  // A is full: free for now
+	b.Place(Hex{Q: -3, R: 0}, Grain)
+	b.Place(Hex{Q: -4, R: 0}, City) // croft C at (-3,0), taking (-2,0), with room for one more
+	if got := b.WorkedBy()[Hex{Q: -2, R: 0}]; got != (Hex{Q: -3, R: 0}) {
+		t.Fatalf("(-2,0) is worked by %v", got)
+	}
+	// A city over croft A: (-1,-1) is a croft now and keeps the land beside
+	// it, rather than the older croft C reaching over for it.
+	b.BuildOver(Hex{Q: 0, R: -1}, City)
+	w := b.WorkedBy()
+	if w[Hex{Q: -1, R: -1}] != (Hex{Q: -1, R: -1}) || w[Hex{Q: -1, R: -2}] != (Hex{Q: -1, R: -1}) {
+		t.Errorf("(-1,-1) worked by %v, (-1,-2) by %v; want the new croft at (-1,-1) for both", w[Hex{Q: -1, R: -1}], w[Hex{Q: -1, R: -2}])
+	}
+	if w[Hex{Q: -2, R: 0}] != (Hex{Q: -3, R: 0}) {
+		t.Errorf("(-2,0) moved to %v", w[Hex{Q: -2, R: 0}])
+	}
+}

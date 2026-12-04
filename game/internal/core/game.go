@@ -18,7 +18,9 @@ var (
 	ErrNotFed      = errors.New("a settlement only grows when its needs are met")
 	ErrUpgraded    = errors.New("that tile is already upgraded")
 	ErrNoUpgrade   = errors.New("a mountain has no upgrade")
-	ErrNotWorked   = errors.New("only land next to a settlement can be upgraded")
+	ErrNotWorked   = errors.New("only land a croft works can be upgraded")
+	ErrIsHomestead = errors.New("upgrade the land the croft works, not the croft itself")
+	ErrCantUndo    = errors.New("only a card played this round can be undone")
 	ErrNotRinged   = errors.New("a town centre needs city tiles on all six sides")
 	ErrNotBeside   = errors.New("a city can only build over land next to a settlement")
 	ErrMountain    = errors.New("a city can't be built over a mountain")
@@ -132,7 +134,21 @@ type Game struct {
 	seed  uint64 // where the card draws start, so the game can be replayed
 	rng   *rand.Rand
 	log   []Action // everything played so far, in order
+	// rules is the version of the rules the game is played by: games saved
+	// before a rule changed keep the old one, so they still load.
+	rules int
 }
+
+// Rule versions (see Game.rules).
+const (
+	// rulesHomeUpgrades: a windmill or kiln is built on the croft's own
+	// tile, replacing the croft.
+	rulesHomeUpgrades = 1
+	// rulesWorkedUpgrades: it is built on land the croft works, never on
+	// the croft itself, which stays.
+	rulesWorkedUpgrades = 2
+	currentRules        = rulesWorkedUpgrades
+)
 
 // Action is one move in a game: a card played, or the end of a round.
 type Action struct {
@@ -154,12 +170,46 @@ func NewSeeded(seed uint64) *Game {
 		round: 1,
 		seed:  seed,
 		rng:   rand.New(rand.NewPCG(seed, 0x9e3779b97f4a7c15)),
+		rules: currentRules,
 	}
 }
 
 // Restart returns the game as it began: same seed, nothing played, so
 // doing its Actions one by one replays it.
-func (g *Game) Restart() *Game { return NewSeeded(g.seed) }
+func (g *Game) Restart() *Game {
+	r := NewSeeded(g.seed)
+	r.setRules(g.rules)
+	return r
+}
+
+// setRules sets the rules a game is played by, on a fresh board.
+func (g *Game) setRules(rules int) {
+	g.rules = rules
+	g.board.homeUpgrades = rules == rulesHomeUpgrades
+}
+
+// CanUndo reports whether there is a move to undo: a card played this
+// round. Ending a round can't be undone, as the new cards have been seen.
+func (g *Game) CanUndo() bool {
+	n := len(g.log)
+	return n > 0 && !g.log[n-1].End
+}
+
+// Undo takes back the last card played (see CanUndo), by replaying the
+// game up to it.
+func (g *Game) Undo() error {
+	if !g.CanUndo() {
+		return ErrCantUndo
+	}
+	r := g.Restart()
+	for _, a := range g.log[:len(g.log)-1] {
+		if _, err := r.Do(a); err != nil {
+			return err
+		}
+	}
+	*g = *r
+	return nil
+}
 
 // Actions returns everything played so far, in order.
 func (g *Game) Actions() []Action { return slices.Clone(g.log) }
@@ -260,12 +310,27 @@ func (g *Game) checkUpgrade(h Hex, t TileType) error {
 		return ErrUpgraded
 	case t == City && !g.board.IsRinged(h):
 		return ErrNotRinged
-	case t != City && g.board.Homesteads()[h].Trade != Croft:
+	case t != City && g.rules == rulesHomeUpgrades && g.board.Homesteads()[h].Trade != Croft:
 		return ErrNotWorked
+	case t != City && g.rules != rulesHomeUpgrades && g.checkWorked(h) != nil:
+		return g.checkWorked(h)
 	case !g.store.Covers(UpgradeCost(t)):
 		return ErrCantAfford
 	case t == City:
 		return g.checkFed(UpgradeCost(t), h)
+	}
+	return nil
+}
+
+// checkWorked returns why the land at h can't take a windmill or kiln,
+// if it can't: it must be worked by a croft, and not be the croft's own
+// tile.
+func (g *Game) checkWorked(h Hex) error {
+	if _, ok := g.board.Homesteads()[h]; ok {
+		return ErrIsHomestead
+	}
+	if _, ok := g.board.WorkedBy()[h]; !ok {
+		return ErrNotWorked
 	}
 	return nil
 }
