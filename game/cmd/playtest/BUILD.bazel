@@ -1,0 +1,25 @@
+load("@rules_go//go:def.bzl", "go_binary", "go_library", "go_test")
+
+go_library(
+    name = "playtest_lib",
+    srcs = [
+        "bot.go",
+        "main.go",
+    ],
+    importpath = "github.com/lonnblad/the-village-weave/game/cmd/playtest",
+    visibility = ["//visibility:private"],
+    deps = ["//game/internal/core"],
+)
+
+go_binary(
+    name = "playtest",
+    embed = [":playtest_lib"],
+    visibility = ["//visibility:public"],
+)
+
+go_test(
+    name = "playtest_test",
+    srcs = ["bot_test.go"],
+    embed = [":playtest_lib"],
+    deps = ["//game/internal/core"],
+)
