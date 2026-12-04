@@ -503,11 +503,11 @@ func (v *boardView) Draw(screen *ebiten.Image) {
 	case hoverOpen:
 		cx, cy := l.center(v.hovered)
 		if t, ok := v.hand.selectedType(); ok {
-			if t != core.City && v.preview != nil {
-				// How the land would be split between the homesteads.
-				outlineHomesteads(screen, l, v.preview, v.hovered, px)
+			// How the land would be split between the homesteads; a spot
+			// that joins one is marked by its outline alone.
+			if !(t != core.City && v.preview != nil && outlineHomesteads(screen, l, v.preview, v.hovered, px)) {
+				strokePath(screen, hexTopPath(cx, cy, l.size-2*px, tileSquash), float32(4*px), colorHighlight)
 			}
-			strokePath(screen, hexTopPath(cx, cy, l.size-2*px, tileSquash), float32(4*px), colorHighlight)
 			label = "Place " + t.String()
 			if t == core.City && v.game.FoundsSettlement(v.hovered) {
 				label = "Found a new hamlet"
@@ -525,14 +525,13 @@ func (v *boardView) Draw(screen *ebiten.Image) {
 	case hoverUpgrade:
 		cx, cy := l.center(v.hovered)
 		t, _ := v.hand.selectedType()
-		if t != core.City {
-			b := v.game.Board()
-			if v.preview != nil {
-				b = v.preview
-			}
-			outlineHomesteads(screen, l, b, v.hovered, px)
+		b := v.game.Board()
+		if v.preview != nil {
+			b = v.preview
 		}
-		strokePath(screen, hexTopPath(cx, cy, l.size-2*px, tileSquash), float32(4*px), colorHighlight)
+		if !(t != core.City && outlineHomesteads(screen, l, b, v.hovered, px)) {
+			strokePath(screen, hexTopPath(cx, cy, l.size-2*px, tileSquash), float32(4*px), colorHighlight)
+		}
 		label, detail = "Upgrade to "+strings.ToLower(core.UpgradeName(t)), "Costs "+core.UpgradeCost(t).String()
 		if v.playErr != nil {
 			label, detail = "Can't upgrade to "+strings.ToLower(core.UpgradeName(t))+" here", v.whyNot(v.hovered, t, v.playErr)
@@ -679,8 +678,9 @@ func outlineGroup(dst *ebiten.Image, l hexLayout, group []core.Hex, px float64) 
 
 // outlineHomesteads draws a white line round each homestead in the
 // cluster of land at h on board b, with the tiles it works: how the land
-// is split between the crofts and quarries working it.
-func outlineHomesteads(dst *ebiten.Image, l hexLayout, b *core.Board, h core.Hex, px float64) {
+// is split between the crofts and quarries working it. It reports whether
+// h itself is in one of those outlines.
+func outlineHomesteads(dst *ebiten.Image, l hexLayout, b *core.Board, h core.Hex, px float64) bool {
 	worked := b.WorkedBy()
 	by := map[core.Hex][]core.Hex{}
 	var homes []core.Hex
@@ -697,6 +697,8 @@ func outlineHomesteads(dst *ebiten.Image, l hexLayout, b *core.Board, h core.Hex
 	for _, home := range homes {
 		outlineGroup(dst, l, by[home], px)
 	}
+	_, ok := worked[h]
+	return ok
 }
 
 // groupLabel describes the group of tiles that the tile at h belongs to:
