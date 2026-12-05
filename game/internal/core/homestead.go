@@ -18,8 +18,10 @@ import (
 // The land a croft works can be upgraded (by playing a card of its kind on
 // it): a field to a windmill with the miller's cottage and a grain store, a
 // forest to a charcoal kiln (kolmila) with the collier's hut and a charcoal
-// shed (see Workshops). In games under the old rules the croft's own tile
-// was upgraded instead, and became the windmill or kiln.
+// shed (see Workshops). Should no croft be left to work it, one beside a
+// city becomes a homestead of its own, working only its own tile. In games
+// under the old rules the croft's own tile was upgraded instead, and
+// became the windmill or kiln.
 
 // Trade is the work done at a homestead.
 type Trade uint8
@@ -98,7 +100,13 @@ func (b *Board) homesteads() map[Hex]Homestead {
 	out := map[Hex]Homestead{}
 	for _, h := range land {
 		d, ok := toward(h, -1)
-		if !ok || (b.upgraded[h] && !b.homeUpgrades) {
+		if !ok {
+			continue
+		}
+		// Under the current rules a windmill or kiln is a workshop, worked
+		// by a croft. Only when none works it does its miller or collier
+		// move in beside the city, and it works itself.
+		if _, byCroft := b.work[h]; b.upgraded[h] && !b.homeUpgrades && byCroft {
 			continue
 		}
 		trade := Croft

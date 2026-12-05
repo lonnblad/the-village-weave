@@ -144,9 +144,11 @@ func (b *Board) settleWork() {
 		}
 		members = append(members, c)
 	}
+	// The homesteads that work more land than their own tile: crofts (and,
+	// under the old rules, the windmills and kilns they became).
 	croft := func(h Hex) bool {
 		home, ok := homes[h]
-		return ok && home.Trade != Quarry
+		return ok && (home.Trade == Croft || (b.homeUpgrades && home.Trade != Quarry))
 	}
 	helpers := map[Hex]int{}
 	for t, by := range b.work {

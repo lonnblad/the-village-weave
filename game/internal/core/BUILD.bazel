@@ -26,8 +26,11 @@ go_test(
         "hex_test.go",
         "homestead_test.go",
         "roads_test.go",
+        "rules_test.go",
         "save_test.go",
         "town_test.go",
     ],
+    data = ["//game/rules"],  # keep
     embed = [":core"],
+    deps = ["@com_github_cucumber_godog//:godog"],
 )

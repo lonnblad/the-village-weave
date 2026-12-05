@@ -1,0 +1,6 @@
+# The rule scenarios, run by TestRules in //game/internal/core.
+filegroup(
+    name = "rules",
+    srcs = glob(["*.feature"]),
+    visibility = ["//game/internal/core:__pkg__"],
+)
