@@ -54,5 +54,10 @@ Checking it:
 - `Then b is a charcoal kiln worked by a` (also `a windmill`): a workshop
 - `Then a works b and c`, `Then a works no other land`
 - `Then nobody works d`
+- `Then c can become a town centre`, `Then c can't become a town centre`
+- `Then c is a town centre`, `Then c has a harbour at x and y`
+- `Then only a city may be placed at y`
+- `Then a tile at d needs a canal`, `Then a tile at d needs no canal`, `Then d has a canal`,
+  `Then a mountain can't be placed at d`, `Then d's canal runs from y to e`
 
 New steps go in `game/internal/core/rules_test.go`.

@@ -36,18 +36,29 @@ func (c tileCtx) hasHome() bool { return c.home.Trade != core.NoTrade }
 // side nearest the settlement.
 func (c tileCtx) homeCenter() (x, y float64) {
 	ex, ey := edgeDir(c.home.Dir)
-	if !c.hasRoad() {
+	if !c.hasRoad() && !c.hasCanal() {
 		return ex * homeDist, ey * homeDist
 	}
 	sx, sy := ex*sqrt3/2, ey*sqrt3/2 // where the settlement is
 	best, bestX, bestY := math.Inf(1), 0.0, 0.0
-	for i := range 12 {
-		a := float64(i) * math.Pi / 6
-		px, py := math.Cos(a)*homeDist, math.Sin(a)*homeDist
-		d, _, _ := c.roadDist(px, py)
+	for i := range 24 {
+		// Round the tile, and a little further out between a canal's arms.
+		a, dist := float64(i%12)*math.Pi/6, homeDist
+		if i >= 12 {
+			if !c.hasCanal() {
+				break
+			}
+			dist = homeDist + 0.08
+		}
+		px, py := math.Cos(a)*dist, math.Sin(a)*dist
 		score := math.Hypot(px-sx, py-sy)
-		if d < homeR+0.07 {
-			score += 10 - d // only if nothing else is clear of the road
+		if c.hasRoad() {
+			if d, _, _ := c.roadDist(px, py); d < homeR+0.07 {
+				score += 10 - d // only if nothing else is clear of the road
+			}
+		}
+		if c.onCanal(px, py, homeR) {
+			score += 5 // nor of the canal
 		}
 		if score < best {
 			best, bestX, bestY = score, px, py
@@ -73,6 +84,9 @@ func (c tileCtx) homeExtra() (x, y, r float64, ok bool) {
 	}
 	nx, ny := c.homeDir()
 	x, y, r = -nx*0.24, -ny*0.24, 0.17
+	if c.onCanal(x, y, r) {
+		return 0, 0, 0, false
+	}
 	if c.hasRoad() {
 		if d, _, _ := c.roadDist(x, y); d < r+roadW {
 			return 0, 0, 0, false

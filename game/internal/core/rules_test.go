@@ -56,6 +56,20 @@ func (w *world) steps(sc *godog.ScenarioContext) {
 	sc.Step(`^(\w+) is not a homestead$`, w.isNoHomestead)
 	sc.Step(`^(\w+) is a (windmill|charcoal kiln) worked by (\w+)$`, w.isWorkshop)
 	sc.Step(`^(\w+) works (\w+(?:(?:, | and )\w+)*)$`, w.works)
+	sc.Step(`^(\w+) can become a town centre$`, func(n string) error { return w.check(n, "can become a town centre", true, w.board.CanBeCentre) })
+	sc.Step(`^(\w+) can't become a town centre$`, func(n string) error { return w.check(n, "can become a town centre", false, w.board.CanBeCentre) })
+	sc.Step(`^(\w+) is a town centre$`, func(n string) error { return w.check(n, "is a town centre", true, w.board.IsTown) })
+	sc.Step(`^(\w+) has a canal$`, func(n string) error {
+		return w.check(n, "has a canal", true, func(h Hex) bool { _, ok := w.board.Canal(h); return ok })
+	})
+	sc.Step(`^a tile at (\w+) needs a canal$`, func(n string) error { return w.check(n, "needs a canal", true, w.board.NeedsCanal) })
+	sc.Step(`^a tile at (\w+) needs no canal$`, func(n string) error { return w.check(n, "needs a canal", false, w.board.NeedsCanal) })
+	sc.Step(`^(\w+)'s canal runs from (\w+) to (\w+)$`, w.canalRuns)
+	sc.Step(`^a mountain can't be placed at (\w+)$`, func(n string) error {
+		return w.check(n, "would shut the harbour", true, func(h Hex) bool { return w.board.BlocksHarbour(h, Mountain) })
+	})
+	sc.Step(`^only a city may be placed at (\w+)$`, func(n string) error { return w.check(n, "is harbour water", true, w.board.IsHarbourWater) })
+	sc.Step(`^(\w+) has a harbour at (\w+(?:(?:, | and )\w+)*)$`, w.hasHarbour)
 	sc.Step(`^(\w+) works no other land$`, func(n string) error { return w.works(n, "") })
 }
 
@@ -245,6 +259,46 @@ func (w *world) works(name, list string) error {
 	return nil
 }
 
+// check reports whether f says what it should about the hex named n: want
+// is whether n what (as in "x is a town centre").
+func (w *world) check(n, what string, want bool, f func(Hex) bool) error {
+	h, err := w.hex(n)
+	if err != nil {
+		return err
+	}
+	if f(h) != want {
+		not := " not"
+		if !want {
+			not = ""
+		}
+		return fmt.Errorf("it's%s so that %s %s", not, n, what)
+	}
+	return nil
+}
+
+func (w *world) hasHarbour(name, list string) error {
+	c, err := w.hex(name)
+	if err != nil {
+		return err
+	}
+	var want, got []string
+	for _, n := range names(list) {
+		if _, err := w.hex(n); err != nil {
+			return err
+		}
+		want = append(want, n)
+	}
+	for _, g := range w.board.Harbours()[c] {
+		got = append(got, w.nameOf(g))
+	}
+	slices.Sort(want)
+	slices.Sort(got)
+	if !slices.Equal(want, got) {
+		return fmt.Errorf("%s has a harbour at %v, not %v", name, got, want)
+	}
+	return nil
+}
+
 func (w *world) nobodyWorks(list string) error {
 	for _, n := range names(list) {
 		h, err := w.hex(n)
@@ -274,4 +328,20 @@ func (w *world) describe(h Hex) string {
 		s += ", worked by nobody"
 	}
 	return s
+}
+
+func (w *world) canalRuns(name, from, to string) error {
+	h, err := w.hex(name)
+	if err != nil {
+		return err
+	}
+	way, ok := w.board.Canal(h)
+	if !ok {
+		return fmt.Errorf("%s has no canal", name)
+	}
+	nb := h.Neighbors()
+	if got := [2]string{w.nameOf(nb[way.In]), w.nameOf(nb[way.Out])}; got != [2]string{from, to} {
+		return fmt.Errorf("%s's canal runs from %s to %s", name, got[0], got[1])
+	}
+	return nil
 }

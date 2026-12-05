@@ -106,6 +106,12 @@ type tileLinks struct {
 	// one homestead works, on one side of each edge only; wallNear when the
 	// neighbor builds one along the shared edge on its side.
 	wall, wallNear [6]bool
+	// canal[d] is true on a tile with a canal through it, for each edge the
+	// canal runs out to: towards water, or a canal running on. Land laid
+	// across one of its ends turns it to other water (see Board.Place);
+	// with none left by, it stops short in the tile, a stone-lined inlet
+	// off the water at its other end.
+	canal [6]bool
 	// shops[d] is true on a croft when the neighbor in direction d is a
 	// windmill or kiln it works: a path leads there from its yard.
 	shops [6]bool
@@ -135,6 +141,12 @@ func linksFor(b *core.Board, f boardFacts, h core.Hex) tileLinks {
 		l.near[d], _ = b.At(n)
 		l.wall[d] = f.walled(t, l.near[d], h, n, d)
 		l.wallNear[d] = f.walled(l.near[d], t, n, h, (d+3)%6)
+		if way, ok := b.Canal(h); ok && (d == way.In || d == way.Out) {
+			l.canal[d] = l.near[d] == 0
+			if nw, ok := b.Canal(n); ok && (nw.In == (d+3)%6 || nw.Out == (d+3)%6) {
+				l.canal[d] = true
+			}
+		}
 		if _, shop := f.shops[n]; shop && f.worked[n] == h {
 			l.shops[d] = true
 		}
@@ -156,6 +168,7 @@ func (l tileLinks) rotated(k int) tileLinks {
 		out.same[e], out.townNear[e], out.near[e] = l.same[d], l.townNear[d], l.near[d]
 		out.wall[e], out.wallNear[e] = l.wall[d], l.wallNear[d]
 		out.shops[e] = l.shops[d]
+		out.canal[e] = l.canal[d]
 		out.way.Road[e], out.way.Path[e] = l.way.Road[d], l.way.Path[d]
 	}
 	out.home.Dir = (l.home.Dir + k) % 6
@@ -575,8 +588,12 @@ func (tr *tileRenderer) render(t core.TileType, seed uint64, ctx tileCtx, res fl
 	gp := pen{dst: ground, ox: cx, oy: cy, u: r, sy: sy, simple: simple}
 	style.ground(gp, rand.New(rand.NewPCG(seed, 1)), ctx)
 	seamGround(gp, rand.New(rand.NewPCG(seed, 3)), ctx, t)
-	wayGround(gp, rand.New(rand.NewPCG(seed, 4)), ctx, t)
 	shoreGround(gp, rand.New(rand.NewPCG(seed, 6)), ctx, t)
+	canalGround(gp, ctx, t)
+	wayGround(gp, rand.New(rand.NewPCG(seed, 4)), ctx, t) // over a canal: a bridge
+	if t == core.City && !ctx.town && ctx.hasCanal() {
+		canalFootbridges(gp, ctx, villageRoads(ctx))
+	}
 	top := ebiten.NewImage(w, h)
 	// The mask is a hair larger than the hex so neighboring tiles overlap
 	// and no water shows through the seam.
@@ -598,11 +615,23 @@ func (tr *tileRenderer) render(t core.TileType, seed uint64, ctx tileCtx, res fl
 		a, b := edgeCorners(d)
 		ax, ay := corner(cx, cy, r, sy, a)
 		bx, by := corner(cx, cy, r, sy, b)
-		rim.line(ax, ay, bx, by, 2*res, rimDark)
-		if d == core.West || d == core.NorthWest || d == core.NorthEast {
-			ax, ay = corner(cx, cy, r-1.5*res, sy, a)
-			bx, by = corner(cx, cy, r-1.5*res, sy, b)
-			rim.line(ax, ay, bx, by, 1.5*res, rimLight)
+		lx, ly := corner(cx, cy, r-1.5*res, sy, a)
+		mx, my := corner(cx, cy, r-1.5*res, sy, b)
+		// Broken where a canal runs out across the edge.
+		spans := [][2]float64{{0, 1}}
+		if ctx.canal[d] {
+			spans = [][2]float64{{0, 0.5 - canalStoneW/2}, {0.5 + canalStoneW/2, 1}}
+		}
+		for _, s := range spans {
+			lerp := func(x0, y0, x1, y1, t float64) (float64, float64) { return x0 + (x1-x0)*t, y0 + (y1-y0)*t }
+			x0, y0 := lerp(ax, ay, bx, by, s[0])
+			x1, y1 := lerp(ax, ay, bx, by, s[1])
+			rim.line(x0, y0, x1, y1, 2*res, rimDark)
+			if d == core.West || d == core.NorthWest || d == core.NorthEast {
+				x0, y0 = lerp(lx, ly, mx, my, s[0])
+				x1, y1 = lerp(lx, ly, mx, my, s[1])
+				rim.line(x0, y0, x1, y1, 1.5*res, rimLight)
+			}
 		}
 	}
 
@@ -646,8 +675,15 @@ func drawSides(dst *ebiten.Image, c tileCtx, t core.TileType, rng *rand.Rand, cx
 		ax, ay := corner(cx, cy, r, sy, f.from)
 		bx, by := corner(cx, cy, r, sy, f.from+1)
 		if c.facesWater(faceDir(f.from)) {
+			var mouth func(xy ...float64)
+			if c.canal[faceDir(f.from)] {
+				mouth = func(xy ...float64) {
+					g := pen{dst: dst, ox: cx, oy: cy, u: r, sy: sy}
+					canalCut(g, c, t, func(m pen) { pen{dst: m.dst, u: 1, sy: 1}.poly(color.White, xy...) })
+				}
+			}
 			shoreSide(p, rng, shoreOf(t), [4]int{2, 1, 0, 0}[i], ax, ay, bx, by, depth,
-				c.cornerBank(t, f.from), c.cornerBank(t, f.from+1), res)
+				c.cornerBank(t, f.from), c.cornerBank(t, f.from+1), res, mouth)
 			continue
 		}
 		p.poly(f.clr, ax, ay, bx, by, bx, by+depth, ax, ay+depth)

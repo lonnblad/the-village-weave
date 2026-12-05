@@ -152,6 +152,11 @@ func drawShallows(dst *ebiten.Image, c tileCtx, t core.TileType, cx, cy, r, sy, 
 		if ey < 0 {
 			ey *= 0.6 // the back shallows show less, seen from above at a slant
 		}
+		// A quay stands in deep water: only a thin line of foam at its foot.
+		if shoreOf(t) == shoreQuay {
+			p.line(ax, ay, bx, by, 1.5*res, foamLine)
+			continue
+		}
 		// A beach runs on under the water: a sandy shelf in the shallows.
 		if shoreOf(t) == shoreBeach {
 			w := 0.16 * r
@@ -188,8 +193,10 @@ func drawShallows(dst *ebiten.Image, c tileCtx, t core.TileType, cx, cy, r, sy, 
 // with the face full tall below them) for a shore of kind k.
 // Only the bank above the water shows, bankA of the side's height at a
 // and bankB at b (see cornerBank): the rest of the side is under it, a
-// darker slope seen through the water.
-func shoreSide(p pen, rng *rand.Rand, k shoreKind, shade int, ax, ay, bx, by, full, bankA, bankB, res float64) {
+// darker slope seen through the water. A canal running out through the
+// face cuts down through the bank to the water: mouth, if not nil, draws
+// what shows through the cut, given its outline (see canalCut).
+func shoreSide(p pen, rng *rand.Rand, k shoreKind, shade int, ax, ay, bx, by, full, bankA, bankB, res float64, mouth func(xy ...float64)) {
 	da, db := full*bankA, full*bankB
 	under := full * max(0.75, bankA, bankB)
 	p.poly(submerged, ax, ay+da, bx, by+db, bx, by+under, ax, ay+under)
@@ -201,6 +208,17 @@ func shoreSide(p pen, rng *rand.Rand, k shoreKind, shade int, ax, ay, bx, by, fu
 	at := func(t, f float64) (float64, float64) {
 		return ax + (bx-ax)*t, ay + (by-ay)*t + (da+(db-da)*t)*f
 	}
+	// offCanal reports whether a rock at t, rx across, keeps out of the
+	// canal's mouth.
+	offCanal := func(t, rx float64) bool {
+		l := math.Hypot(bx-ax, by-ay)
+		return mouth == nil || math.Abs(t-0.5)*l > canalStoneW/2*l+rx
+	}
+	defer func() {
+		if mouth != nil {
+			canalMouth(p, shade, at, res, mouth)
+		}
+	}()
 	switch k {
 	case shoreBeach:
 		face([3]color.Color{sandSideLight, sandSideMid, sandSideDark}[shade])
@@ -213,8 +231,12 @@ func shoreSide(p pen, rng *rand.Rand, k shoreKind, shade int, ax, ay, bx, by, fu
 		// Boulders along the waterline, half in the water.
 		n := int(math.Hypot(bx-ax, by-ay)/(full*0.6)) + 1
 		for i := range n {
-			x, y := at((float64(i)+0.3+rng.Float64()*0.4)/float64(n), 0.95)
+			t := (float64(i) + 0.3 + rng.Float64()*0.4) / float64(n)
+			x, y := at(t, 0.95)
 			rx := full * (0.22 + rng.Float64()*0.18)
+			if !offCanal(t, rx) {
+				continue
+			}
 			p.ellipse(x, y, rx, rx*0.6, [3]color.Color{graniteSlab, graniteLight, graniteMid}[shade])
 			p.ellipse(x-rx*0.25, y-rx*0.25, rx*0.45, rx*0.22, graniteSlabLight)
 		}
@@ -232,8 +254,12 @@ func shoreSide(p pen, rng *rand.Rand, k shoreKind, shade int, ax, ay, bx, by, fu
 		// Fallen rock at its foot.
 		m := int(math.Hypot(bx-ax, by-ay)/(full*1.2)) + 1
 		for i := range m {
-			x, y := at((float64(i)+rng.Float64())/float64(m), 1.0)
+			t := (float64(i) + rng.Float64()) / float64(m)
+			x, y := at(t, 1.0)
 			rx := full * (0.12 + rng.Float64()*0.1)
+			if !offCanal(t, rx) {
+				continue
+			}
 			p.ellipse(x, y, rx, rx*0.6, [3]color.Color{graniteSlab, graniteLight, graniteMid}[shade])
 		}
 	case shoreQuay:
@@ -254,4 +280,40 @@ func shoreSide(p pen, rng *rand.Rand, k shoreKind, shade int, ax, ay, bx, by, fu
 		}
 		band(quayCap, 0, 0.14)
 	}
+}
+
+// canalMouth draws where a canal runs out through a side face, at(t, f)
+// being the point t along the face and f down its bank: a cut down
+// through the bank to the water, lined with dressed stone, through which
+// the canal's water, level with the lake's, shows running on into the
+// tile (see canalGround). The canal crosses the edge at its middle.
+func canalMouth(p pen, shade int, at func(t, f float64) (float64, float64), res float64, cut func(xy ...float64)) {
+	strip := func(clr color.Color, t0, t1, f0, f1 float64) {
+		x0, y0 := at(t0, f0)
+		x1, y1 := at(t1, f0)
+		x2, y2 := at(t1, f1)
+		x3, y3 := at(t0, f1)
+		p.poly(clr, x0, y0, x1, y1, x2, y2, x3, y3)
+	}
+	sw, cw := canalStoneW/2, canalW/2
+	// The quay's face either side, in courses of dressed stone as at a
+	// town's quay (see shoreSide).
+	strip([3]color.Color{quaySideLight, quaySideMid, quaySideDark}[shade], 0.5-sw, 0.5+sw, 0, 1)
+	for _, side := range [][2]float64{{0.5 - sw, 0.5 - cw}, {0.5 + cw, 0.5 + sw}} {
+		for _, f := range []float64{0.4, 0.8} {
+			x0, y0 := at(side[0], f)
+			x1, y1 := at(side[1], f)
+			p.line(x0, y0, x1, y1, 0.8*res, quayJoint)
+		}
+		mid := (side[0] + side[1]) / 2
+		x0, y0 := at(mid, 0.4)
+		x1, y1 := at(mid, 0.8)
+		p.line(x0, y0, x1, y1, 0.8*res, quayJoint)
+	}
+	strip(quayCap, 0.5-sw, 0.5+sw, 0, 0.14)
+	x0, y0 := at(0.5-cw, 0)
+	x1, y1 := at(0.5+cw, 0)
+	x2, y2 := at(0.5+cw, 1.02)
+	x3, y3 := at(0.5-cw, 1.02)
+	cut(x0, y0, x1, y1, x2, y2, x3, y3)
 }

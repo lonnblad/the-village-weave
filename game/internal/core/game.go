@@ -10,20 +10,22 @@ import (
 
 // Errors returned by Game.Place.
 var (
-	ErrOccupied    = errors.New("there is already a tile there")
-	ErrNotAdjacent = errors.New("a tile must touch the existing land")
-	ErrNotCentre   = errors.New("the first tile goes in the middle")
-	ErrNotInHand   = errors.New("that tile is not in the hand")
-	ErrCantAfford  = errors.New("the store doesn't hold enough to pay for it")
-	ErrNotFed      = errors.New("a settlement only grows when its needs are met")
-	ErrUpgraded    = errors.New("that tile is already upgraded")
-	ErrNoUpgrade   = errors.New("a mountain has no upgrade")
-	ErrNotWorked   = errors.New("only land a croft works can be upgraded")
-	ErrIsHomestead = errors.New("upgrade the land the croft works, not the croft itself")
-	ErrCantUndo    = errors.New("only a card played this round can be undone")
-	ErrNotRinged   = errors.New("a town centre needs city tiles on all six sides")
-	ErrNotBeside   = errors.New("a city can only build over land next to a settlement")
-	ErrMountain    = errors.New("a city can't be built over a mountain")
+	ErrOccupied     = errors.New("there is already a tile there")
+	ErrNotAdjacent  = errors.New("a tile must touch the existing land")
+	ErrNotCentre    = errors.New("the first tile goes in the middle")
+	ErrNotInHand    = errors.New("that tile is not in the hand")
+	ErrCantAfford   = errors.New("the store doesn't hold enough to pay for it")
+	ErrNotFed       = errors.New("a settlement only grows when its needs are met")
+	ErrUpgraded     = errors.New("that tile is already upgraded")
+	ErrNoUpgrade    = errors.New("a mountain has no upgrade")
+	ErrNotWorked    = errors.New("only land a croft works can be upgraded")
+	ErrIsHomestead  = errors.New("upgrade the land the croft works, not the croft itself")
+	ErrCantUndo     = errors.New("only a card played this round can be undone")
+	ErrNotRinged    = errors.New("a town centre needs city tiles on all six sides, or on four with open sea in the gaps")
+	ErrHarbour      = errors.New("only a city can be built in a harbour")
+	ErrShutsHarbour = errors.New("a mountain here would shut a harbour off from the sea, and no canal can be cut through rock")
+	ErrNotBeside    = errors.New("a city can only build over land next to a settlement")
+	ErrMountain     = errors.New("a city can't be built over a mountain")
 )
 
 // HandSize is how many cards the hand is filled up to at the end of a
@@ -113,16 +115,27 @@ func (g *Game) IsBuildOver(h Hex, t TileType) bool {
 
 // PlayCost returns what playing a card of type t at h costs: an upgrade's
 // cost on a tile of its kind, a hamlet's for a city starting a new
-// settlement, otherwise the card's.
+// settlement, otherwise the card's; and a canal's on top where a new tile
+// would shut a harbour off from the sea (see harbour.go).
 func (g *Game) PlayCost(h Hex, t TileType) Goods {
+	var cost Goods
 	switch {
 	case g.IsUpgrade(h, t):
 		return UpgradeCost(t)
 	case t == City && g.FoundsSettlement(h):
-		return HamletCost
+		cost = HamletCost
+	default:
+		cost = Cost(t)
 	}
-	return Cost(t)
+	if g.board.NeedsCanal(h) {
+		cost = cost.Add(CanalCost)
+	}
+	return cost
 }
+
+// NeedsCanal reports whether a new tile at h needs a canal (see
+// CanalCost).
+func (g *Game) NeedsCanal(h Hex) bool { return g.board.NeedsCanal(h) }
 
 // Game is the pure game state.
 type Game struct {
@@ -288,6 +301,12 @@ func (g *Game) CanPlay(h Hex, t TileType) error {
 	if err := g.checkSpot(h); err != nil {
 		return err
 	}
+	if t != City && g.board.IsHarbourWater(h) {
+		return ErrHarbour
+	}
+	if g.board.BlocksHarbour(h, t) {
+		return ErrShutsHarbour
+	}
 	cost := g.PlayCost(h, t)
 	if !g.store.Covers(cost) {
 		return ErrCantAfford
@@ -308,7 +327,7 @@ func (g *Game) checkUpgrade(h Hex, t TileType) error {
 		return ErrNoUpgrade
 	case g.board.Upgraded(h):
 		return ErrUpgraded
-	case t == City && !g.board.IsRinged(h):
+	case t == City && !g.board.CanBeCentre(h):
 		return ErrNotRinged
 	case t != City && g.rules == rulesHomeUpgrades && g.board.Homesteads()[h].Trade != Croft:
 		return ErrNotWorked

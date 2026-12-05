@@ -319,7 +319,7 @@ func harbre(p pen) {
 
 // stoneWalls returns the dry-stone wall (stenmur) along each edge in
 // c.wall, laid along the lie of the land rather than ruler-straight, with
-// a gap here and there and where a road or path goes through.
+// a gap here and there and where a road, path or canal goes through.
 func stoneWalls(p pen, rng *rand.Rand, c tileCtx) []prop {
 	var props []prop
 	add := func(x, y float64, f func(pen)) {
@@ -332,10 +332,10 @@ func stoneWalls(p pen, rng *rand.Rand, c tileCtx) []prop {
 		}
 		off := wobble(rng, 0.025)
 		for t := 0.04; t < 0.97; t += 0.07 {
-			if rng.Float64() < 0.08 || c.edgeWay(d, t) {
+			x, y := alongEdge(d, t, 0.9+off(t))
+			if rng.Float64() < 0.08 || c.edgeWay(d, t) || c.onCanal(x, y, 0.03) {
 				continue
 			}
-			x, y := alongEdge(d, t, 0.9+off(t))
 			r := rand.New(rand.NewPCG(rng.Uint64(), 0))
 			w := 0.045 + rng.Float64()*0.02
 			add(x, y, func(q pen) { fieldStone(q, w, r) })

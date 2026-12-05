@@ -28,6 +28,9 @@ type Board struct {
 	// the current rules an upgraded tile is always a workshop, worked by a
 	// croft beside it, even when a city grows up next to it.
 	homeUpgrades bool
+	// canals are the tiles with a canal through them, laid where land
+	// would have shut a harbour off from the sea (see harbour.go).
+	canals map[Hex]CanalWay
 	// roads are the main roads, laid as settlements appear (see roads.go),
 	// and linked the city tiles they join into the network.
 	roads  map[Hex]Way
@@ -44,6 +47,9 @@ type boardCache struct {
 	worked map[Hex]Hex
 	towns  []Town
 	econ   *Economy
+	// sea is the water open to the sea, harbours each town centre's.
+	sea      map[Hex]bool
+	harbours map[Hex][]Hex
 }
 
 func (b *Board) cached() *boardCache {
@@ -61,21 +67,30 @@ func NewBoard() *Board {
 		since:    make(map[Hex]int),
 		work:     make(map[Hex]Hex),
 		upgraded: make(map[Hex]bool),
+		canals:   make(map[Hex]CanalWay),
 		roads:    make(map[Hex]Way),
 		linked:   make(map[Hex]bool),
 	}
 }
 
-// Place puts a tile at h. Replacing a tile already there (only done in
-// tests) leaves the roads as they were; see BuildOver.
+// Place puts a tile at h, with a canal through it if it would otherwise
+// shut a harbour off from the sea. Replacing a tile already there (only
+// done in tests) leaves the roads as they were; see BuildOver.
 func (b *Board) Place(h Hex, t TileType) {
-	if _, ok := b.tiles[h]; !ok {
+	_, built := b.tiles[h]
+	if !built {
 		b.order[h] = len(b.order)
+		if t != Mountain && b.NeedsCanal(h) {
+			b.canals[h] = b.canalWay(h)
+		}
 	}
 	b.since[h] = b.clock
 	b.clock++
 	b.tiles[h] = t
 	b.cache = nil
+	if !built {
+		b.rerouteCanals(h)
+	}
 	b.layRoads(h)
 	b.settleWork()
 }
@@ -122,8 +137,8 @@ func (b *Board) IsRinged(h Hex) bool {
 }
 
 // IsTown reports whether the tile at h is a town centre: a city ringed by
-// cities that has been upgraded.
-func (b *Board) IsTown(h Hex) bool { return b.upgraded[h] && b.IsRinged(h) }
+// cities (or a harbour town's, see CanBeCentre) that has been upgraded.
+func (b *Board) IsTown(h Hex) bool { return b.upgraded[h] && b.CanBeCentre(h) }
 
 // Upgrade marks the tile at h as upgraded (see Game.Place for the rules).
 func (b *Board) Upgrade(h Hex) {
@@ -182,6 +197,7 @@ func (b *Board) Clone() *Board {
 		clock:        b.clock,
 		work:         maps.Clone(b.work),
 		upgraded:     maps.Clone(b.upgraded),
+		canals:       maps.Clone(b.canals),
 		homeUpgrades: b.homeUpgrades,
 		roads:        maps.Clone(b.roads),
 		linked:       maps.Clone(b.linked),
