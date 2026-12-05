@@ -135,25 +135,40 @@ func homeGround(p pen, rng *rand.Rand, c tileCtx, own core.TileType, clr color.C
 	}
 }
 
-// homePath draws the homestead's path: to the nearest point of a main road
-// on its tile, or else out across the edge towards its settlement, where
-// the village carries it on.
+// homePath draws the homestead's paths: to the nearest point of a main
+// road on its tile, or else out across the edge towards its settlement,
+// where the village carries it on; and from a croft to each windmill or
+// kiln it works, which carries it on to its own yard.
 func homePath(p pen, c tileCtx) {
 	if !c.hasHome() {
 		return
 	}
-	gravel(p, c.homePathLine(), pathW, false)
+	for _, line := range c.homePathLines() {
+		gravel(p, line, pathW, false)
+	}
 }
 
-// homePathLine returns the homestead's path as ground points.
-func (c tileCtx) homePathLine() [][2]float64 {
+// homePathLines returns the homestead's paths as ground points: its own,
+// then one to each workshop it works.
+func (c tileCtx) homePathLines() [][][2]float64 {
 	hx, hy := c.homeCenter()
+	edge := func(d int) [][2]float64 {
+		ex, ey := edgeDir(d)
+		return [][2]float64{{hx, hy + 0.02}, {ex * 0.62, ey * 0.62}, {ex * 1.1, ey * 1.1}}
+	}
+	var out [][][2]float64
 	if c.hasRoad() {
 		_, rx, ry := c.roadDist(hx, hy)
-		return [][2]float64{{hx, hy + 0.02}, {rx, ry}}
+		out = append(out, [][2]float64{{hx, hy + 0.02}, {rx, ry}})
+	} else {
+		out = append(out, edge(c.home.Dir))
 	}
-	ex, ey := edgeDir(c.home.Dir)
-	return [][2]float64{{hx, hy + 0.02}, {ex * 0.62, ey * 0.62}, {ex * 1.1, ey * 1.1}}
+	for d, shop := range c.shops {
+		if shop {
+			out = append(out, edge(d))
+		}
+	}
+	return out
 }
 
 // offPath moves a building's ground point (x, y) sideways if it would
@@ -163,15 +178,16 @@ func (c tileCtx) homePathLine() [][2]float64 {
 // moved building keeps clear of.
 func (c tileCtx) offPath(x, y float64, placed [][2]float64) (float64, float64) {
 	var pts [][2]float64
-	line := c.homePathLine()
-	for i := 0; i+1 < len(line); i++ {
-		a, b := line[i], line[i+1]
-		n := int(math.Hypot(b[0]-a[0], b[1]-a[1])/0.02) + 1
-		for k := range n + 1 {
-			t := float64(k) / float64(n)
-			px, py := a[0]+(b[0]-a[0])*t, a[1]+(b[1]-a[1])*t
-			if nrm, _ := hexNorm(px, py); nrm < 1 {
-				pts = append(pts, [2]float64{px, py})
+	for _, line := range c.homePathLines() {
+		for i := 0; i+1 < len(line); i++ {
+			a, b := line[i], line[i+1]
+			n := int(math.Hypot(b[0]-a[0], b[1]-a[1])/0.02) + 1
+			for k := range n + 1 {
+				t := float64(k) / float64(n)
+				px, py := a[0]+(b[0]-a[0])*t, a[1]+(b[1]-a[1])*t
+				if nrm, _ := hexNorm(px, py); nrm < 1 {
+					pts = append(pts, [2]float64{px, py})
+				}
 			}
 		}
 	}

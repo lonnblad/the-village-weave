@@ -91,12 +91,13 @@ func (c tileCtx) onWay(x, y, margin float64) bool {
 		}
 	}
 	if c.hasHome() {
-		line := c.homePathLine()
-		for i := 0; i+1 < len(line); i++ {
-			a, b := line[i], line[i+1]
-			px, py := closestOnSegment(x, y, a[0], a[1], b[0], b[1])
-			if math.Hypot(x-px, y-py) < pathW/2+margin {
-				return true
+		for _, line := range c.homePathLines() {
+			for i := 0; i+1 < len(line); i++ {
+				a, b := line[i], line[i+1]
+				px, py := closestOnSegment(x, y, a[0], a[1], b[0], b[1])
+				if math.Hypot(x-px, y-py) < pathW/2+margin {
+					return true
+				}
 			}
 		}
 	}
@@ -145,7 +146,9 @@ func (c tileCtx) wayMarks() []groundMark {
 		}
 	}
 	if c.hasHome() {
-		along(c.homePathLine(), pathW/2, 0.008, dirt)
+		for _, line := range c.homePathLines() {
+			along(line, pathW/2, 0.008, dirt)
+		}
 	}
 	for _, line := range c.roadLines() {
 		along(line, roadW/2, 0.012, dirt)
