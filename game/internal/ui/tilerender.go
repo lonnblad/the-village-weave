@@ -106,6 +106,9 @@ type tileLinks struct {
 	// one homestead works, on one side of each edge only; wallNear when the
 	// neighbor builds one along the shared edge on its side.
 	wall, wallNear [6]bool
+	// shops[d] is true on a croft when the neighbor in direction d is a
+	// windmill or kiln it works: a path leads there from its yard.
+	shops [6]bool
 }
 
 // boardFacts is what the tiles need to know about the whole board, worked
@@ -115,10 +118,11 @@ type boardFacts struct {
 	homes  map[core.Hex]core.Homestead
 	ways   map[core.Hex]core.Way
 	worked map[core.Hex]core.Hex
+	shops  map[core.Hex]core.Homestead
 }
 
 func factsFor(b *core.Board) boardFacts {
-	return boardFacts{sites: b.TownSites(), homes: homesAndWorkshops(b), ways: b.Ways(), worked: b.WorkedBy()}
+	return boardFacts{sites: b.TownSites(), homes: homesAndWorkshops(b), ways: b.Ways(), worked: b.WorkedBy(), shops: b.Workshops()}
 }
 
 // linksFor returns how the tile at h connects to its neighbors on b. f is
@@ -131,6 +135,9 @@ func linksFor(b *core.Board, f boardFacts, h core.Hex) tileLinks {
 		l.near[d], _ = b.At(n)
 		l.wall[d] = f.walled(t, l.near[d], h, n, d)
 		l.wallNear[d] = f.walled(l.near[d], t, n, h, (d+3)%6)
+		if _, shop := f.shops[n]; shop && f.worked[n] == h {
+			l.shops[d] = true
+		}
 	}
 	return l
 }
@@ -148,6 +155,7 @@ func (l tileLinks) rotated(k int) tileLinks {
 		e := (d + k) % 6
 		out.same[e], out.townNear[e], out.near[e] = l.same[d], l.townNear[d], l.near[d]
 		out.wall[e], out.wallNear[e] = l.wall[d], l.wallNear[d]
+		out.shops[e] = l.shops[d]
 		out.way.Road[e], out.way.Path[e] = l.way.Road[d], l.way.Path[d]
 	}
 	out.home.Dir = (l.home.Dir + k) % 6
