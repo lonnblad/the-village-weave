@@ -97,16 +97,30 @@ func canalGround(p pen, c tileCtx, t core.TileType) {
 			}
 		}
 	}
-	// The cut, drawn on its own image and kept inside the channel: its
-	// far wall of dressed stone in courses, and the water, as far down as
-	// the lake.
+	canalCut(p, c, t, func(m pen) { channel(m, canalW, 1, color.White) })
+}
+
+// canalCut paints what shows of the canal's cut where clip (given a pen
+// like p, onto a mask) marks: the far wall of dressed stone in courses,
+// and the water as far down as the lake. p is the tile's ground pen. The
+// cut is drawn as if seen through the clip, on the top face within the
+// channel, or through the bank where the canal runs out (see shoreSide),
+// so the two meet.
+func canalCut(p pen, c tileCtx, t core.TileType, clip func(pen)) {
+	lines := c.canalLines()
+	channel := func(q pen, w, reach float64, clr color.Color) {
+		for _, ln := range lines {
+			q.line(ln[0][0], ln[0][1], ln[1][0]*reach, ln[1][1]*reach, w, clr)
+		}
+		q.circle(0, 0, w/2, clr)
+	}
 	drop := min(tileDepth*c.canalBank(t)/p.sy, 0.75*canalW)
 	b := p.dst.Bounds()
 	mask := ebiten.NewImage(b.Dx(), b.Dy())
 	cut := ebiten.NewImage(b.Dx(), b.Dy())
 	m, w := p, p
 	m.dst, w.dst = mask, cut
-	channel(m, canalW, 1, color.White)
+	clip(m)
 	at := func(f float64) pen { q := w; q.oy += f * drop * p.u * p.sy; return q }
 	// Each band is the wall's top edge, lowered: a cap stone, then two
 	// course joints.

@@ -666,8 +666,15 @@ func drawSides(dst *ebiten.Image, c tileCtx, t core.TileType, rng *rand.Rand, cx
 		ax, ay := corner(cx, cy, r, sy, f.from)
 		bx, by := corner(cx, cy, r, sy, f.from+1)
 		if c.facesWater(faceDir(f.from)) {
+			var mouth func(xy ...float64)
+			if c.canal[faceDir(f.from)] {
+				mouth = func(xy ...float64) {
+					g := pen{dst: dst, ox: cx, oy: cy, u: r, sy: sy}
+					canalCut(g, c, t, func(m pen) { pen{dst: m.dst, u: 1, sy: 1}.poly(color.White, xy...) })
+				}
+			}
 			shoreSide(p, rng, shoreOf(t), [4]int{2, 1, 0, 0}[i], ax, ay, bx, by, depth,
-				c.cornerBank(t, f.from), c.cornerBank(t, f.from+1), res, c.canal[faceDir(f.from)])
+				c.cornerBank(t, f.from), c.cornerBank(t, f.from+1), res, mouth)
 			continue
 		}
 		p.poly(f.clr, ax, ay, bx, by, bx, by+depth, ax, ay+depth)
