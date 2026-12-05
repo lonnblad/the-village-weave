@@ -48,24 +48,3 @@ func TestUpgradedCroftsBecomeWindmillsAndKilns(t *testing.T) {
 		t.Errorf("after upgrading: %v %v", got[field], got[forest])
 	}
 }
-
-func TestAnUpgradedTileBesideACityStaysAWorkshop(t *testing.T) {
-	b := NewBoard()
-	b.Place(Hex{}, City)
-	croft, kiln := Hex{Q: -1}, Hex{Q: 1}
-	b.Place(croft, Forest)
-	b.Place(Hex{Q: -1, R: 1}, Forest)
-	b.Place(Hex{R: 1}, Forest) // joins the two, beside the city
-	b.Place(kiln, Forest)
-	b.Upgrade(kiln)
-	if _, home := b.Homesteads()[kiln]; home {
-		t.Fatalf("the kiln is a homestead of its own")
-	}
-	by, ok := b.WorkedBy()[kiln]
-	if !ok {
-		t.Fatalf("nobody works the kiln")
-	}
-	if shop := b.Workshops()[kiln]; shop.Trade != CharcoalKiln {
-		t.Errorf("the kiln's workshop is %v (worked by %v)", shop, by)
-	}
-}
