@@ -150,15 +150,50 @@ func (b *Board) settleWork() {
 		home, ok := homes[h]
 		return ok && (home.Trade == Croft || (b.homeUpgrades && home.Trade != Quarry))
 	}
-	helpers := map[Hex]int{}
 	for t, by := range b.work {
 		_, isHome := homes[t]
 		_, isLand := cluster[t]
 		if isHome || !isLand || !croft(by) || cluster[t] != cluster[by] {
 			delete(b.work, t)
+		}
+	}
+	// A croft's land is joined to it: drop what a change cut off, such as
+	// land beyond a tile that became a croft of its own. (Not under the
+	// old rules, which games saved by them were played by.)
+	reach := map[Hex]bool{}
+	for t, by := range b.work {
+		if reach[t] || b.homeUpgrades {
 			continue
 		}
+		seen := map[Hex]bool{by: true}
+		for q := []Hex{by}; len(q) > 0; q = q[1:] {
+			for _, n := range q[0].Neighbors() {
+				if w, ok := b.work[n]; ok && w == by && !seen[n] {
+					seen[n] = true
+					reach[n] = true
+					q = append(q, n)
+				}
+			}
+		}
+		if !seen[t] {
+			delete(b.work, t)
+		}
+	}
+	helpers := map[Hex]int{}
+	for _, by := range b.work {
 		helpers[by]++
+	}
+	// touches reports whether t is next to croft c or to land c works.
+	touches := func(c, t Hex) bool {
+		if b.homeUpgrades {
+			return true
+		}
+		for _, n := range t.Neighbors() {
+			if w, ok := b.work[n]; n == c || (ok && w == c) {
+				return true
+			}
+		}
+		return false
 	}
 	// When each croft was founded: its tile and a city beside it there.
 	born := func(h Hex) int {
@@ -189,9 +224,10 @@ func (b *Board) settleWork() {
 		_, isLand := cluster[t]
 		return isLand && !isHome && !taken
 	}
-	// Pair free land with crofts that have room, nearest pairs first (the
-	// older croft, then the older land, on a tie), so land goes to the
-	// croft nearest it and no croft reaches past a nearer one.
+	// Pair free land with crofts that have room and that it touches,
+	// nearest pairs first (the older croft, then the older land, on a tie),
+	// so land goes to the croft nearest it and no croft reaches past a
+	// nearer one.
 	for {
 		var bestC, bestT Hex
 		found := false
@@ -200,7 +236,7 @@ func (b *Board) settleWork() {
 				continue
 			}
 			for _, t := range members[cluster[c]] {
-				if !free(t) {
+				if !free(t) || !touches(c, t) {
 					continue
 				}
 				if !found || cmp.Or(cmp.Compare(c.Distance(t), bestC.Distance(bestT)), cmp.Compare(b.since[t], b.since[bestT])) < 0 {
