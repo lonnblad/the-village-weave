@@ -54,6 +54,7 @@ go_library(
 go_test(
     name = "ui_test",
     srcs = [
+        "canal_test.go",
         "display_test.go",
         "hexlayout_test.go",
         "saves_test.go",

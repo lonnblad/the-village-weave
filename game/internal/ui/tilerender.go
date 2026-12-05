@@ -107,7 +107,9 @@ type tileLinks struct {
 	// neighbor builds one along the shared edge on its side.
 	wall, wallNear [6]bool
 	// canal[d] is true on a tile with a canal through it, for each edge the
-	// canal runs out to (towards water or another canal).
+	// canal runs out to: towards water, or a canal running on. Where land
+	// has since been laid across one of its ends, the canal stops short in
+	// the tile, a stone-lined inlet off the water at its other end.
 	canal [6]bool
 	// shops[d] is true on a croft when the neighbor in direction d is a
 	// windmill or kiln it works: a path leads there from its yard.
@@ -139,7 +141,10 @@ func linksFor(b *core.Board, f boardFacts, h core.Hex) tileLinks {
 		l.wall[d] = f.walled(t, l.near[d], h, n, d)
 		l.wallNear[d] = f.walled(l.near[d], t, n, h, (d+3)%6)
 		if way, ok := b.Canal(h); ok && (d == way.In || d == way.Out) {
-			l.canal[d] = true
+			l.canal[d] = l.near[d] == 0
+			if nw, ok := b.Canal(n); ok && (nw.In == (d+3)%6 || nw.Out == (d+3)%6) {
+				l.canal[d] = true
+			}
 		}
 		if _, shop := f.shops[n]; shop && f.worked[n] == h {
 			l.shops[d] = true
