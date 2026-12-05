@@ -36,6 +36,23 @@ func (c tileCtx) canalLines() [][2][2]float64 {
 	return out
 }
 
+// canalChannel strokes the canal's course w wide, with its arms reaching
+// reach times out to the edges: one stroke through the middle, so where
+// it bends its sides run round in a smooth curve, and an inlet ends
+// round in the middle.
+func (c tileCtx) canalChannel(q pen, w, reach float64, clr color.Color) {
+	var xy []float64
+	for i, ln := range c.canalLines() {
+		end := []float64{ln[1][0] * reach, ln[1][1] * reach}
+		if i == 0 {
+			xy = append(append(xy, end...), 0, 0)
+		} else {
+			xy = append(xy, end...)
+		}
+	}
+	q.polyline(w, clr, xy...)
+}
+
 func (c tileCtx) hasCanal() bool { return c.canal != [6]bool{} }
 
 // onCanal reports whether (x, y) is on the canal or its stone edging, or
@@ -77,12 +94,7 @@ func canalGround(p pen, c tileCtx, t core.TileType) {
 		return
 	}
 	lines := c.canalLines()
-	channel := func(q pen, w, reach float64, clr color.Color) {
-		for _, ln := range lines {
-			q.line(ln[0][0], ln[0][1], ln[1][0]*reach, ln[1][1]*reach, w, clr)
-		}
-		q.circle(0, 0, w/2, clr)
-	}
+	channel := func(q pen, w, reach float64, clr color.Color) { c.canalChannel(q, w, reach, clr) }
 	// The quay along each side, as at a harbour town's edge: paving, a
 	// darker coping at the cut, and joints across.
 	channel(p, canalStoneW, 1, quayStone)
@@ -108,12 +120,7 @@ func canalGround(p pen, c tileCtx, t core.TileType) {
 // so the two meet.
 func canalCut(p pen, c tileCtx, t core.TileType, clip func(pen)) {
 	lines := c.canalLines()
-	channel := func(q pen, w, reach float64, clr color.Color) {
-		for _, ln := range lines {
-			q.line(ln[0][0], ln[0][1], ln[1][0]*reach, ln[1][1]*reach, w, clr)
-		}
-		q.circle(0, 0, w/2, clr)
-	}
+	channel := func(q pen, w, reach float64, clr color.Color) { c.canalChannel(q, w, reach, clr) }
 	drop := min(tileDepth*c.canalBank(t)/p.sy, 0.75*canalW)
 	b := p.dst.Bounds()
 	mask := ebiten.NewImage(b.Dx(), b.Dy())
