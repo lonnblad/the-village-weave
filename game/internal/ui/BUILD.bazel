@@ -52,6 +52,7 @@ go_test(
     srcs = [
         "display_test.go",
         "hexlayout_test.go",
+        "saves_test.go",
         "screenshot_test.go",
         "tile_edges_test.go",
         "tile_highland_test.go",
