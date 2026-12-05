@@ -63,6 +63,10 @@ type boardView struct {
 	rot              int // how far the board is turned (see turn.go)
 	dragging         bool
 	dragX, dragY     int
+	// dragFar is how far the mouse has moved since the drag button went
+	// down: a right press that barely moves is a click, which puts the
+	// selected card back.
+	dragFar int
 
 	open      []core.Hex   // free spots, refreshed after each placement
 	econ      core.Economy // the round as the board stands, likewise
@@ -366,6 +370,10 @@ func (v *boardView) boardHas(h core.Hex) bool {
 	return ok
 }
 
+// clickSlop is how far (in design units) the mouse may move during a
+// right click before it counts as a drag.
+const clickSlop = 6
+
 // updateCamera handles panning (drag or keys) and zooming (scroll wheel,
 // keeping the point under the cursor in place).
 func (v *boardView) updateCamera() {
@@ -375,11 +383,15 @@ func (v *boardView) updateCamera() {
 	case dragButton && v.dragging:
 		v.panX += float64(x - v.dragX)
 		v.panY += float64(y - v.dragY)
+		v.dragFar += abs(x-v.dragX) + abs(y-v.dragY)
 		v.dragX, v.dragY = x, y
 	case dragButton:
-		v.dragging, v.dragX, v.dragY = true, x, y
+		v.dragging, v.dragX, v.dragY, v.dragFar = true, x, y, 0
 	default:
 		v.dragging = false
+	}
+	if inpututil.IsMouseButtonJustReleased(ebiten.MouseButtonRight) && v.dragFar < int(dp(clickSlop)) {
+		v.hand.deselect()
 	}
 
 	speed := dp(panSpeed)
@@ -831,4 +843,11 @@ func signedGoods(g core.Goods) string {
 		}
 	}
 	return strings.Join(parts, " · ")
+}
+
+func abs(n int) int {
+	if n < 0 {
+		return -n
+	}
+	return n
 }
