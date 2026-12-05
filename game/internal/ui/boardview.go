@@ -67,6 +67,9 @@ type boardView struct {
 	// down: a right press that barely moves is a click, which puts the
 	// selected card back.
 	dragFar int
+	// autosaved is how many moves the game had when it was last
+	// autosaved (see autosave).
+	autosaved int
 
 	open      []core.Hex   // free spots, refreshed after each placement
 	econ      core.Economy // the round as the board stands, likewise
@@ -102,6 +105,8 @@ func newBoardView(f *fonts, g *core.Game) *boardView {
 		zoom:  startZoom,
 		open:  g.OpenSpots(),
 		econ:  g.Economy(),
+
+		autosaved: len(g.Actions()),
 	}
 }
 
@@ -249,6 +254,31 @@ func boardCursor() (x, y float64) {
 }
 
 func (v *boardView) Update() (sceneID, error) {
+	next, err := v.update()
+	v.autosave()
+	return next, err
+}
+
+// autosave keeps the game in play in the autosave file after every move
+// (an undo counts), so Continue can pick it up should the game be closed
+// or killed. A game being replayed isn't saved until it is taken over, and
+// an ended one is removed.
+func (v *boardView) autosave() {
+	switch n := len(v.game.Actions()); {
+	case v.pause.over:
+		if v.autosaved >= 0 {
+			dropAutosave(saveDir())
+			v.autosaved = -1
+		}
+	case v.replay == nil && n != v.autosaved:
+		if err := autosave(v.game, saveDir()); err != nil {
+			v.say("Autosave failed: " + err.Error())
+		}
+		v.autosaved = n
+	}
+}
+
+func (v *boardView) update() (sceneID, error) {
 	if v.pause.open {
 		return v.pause.update(v)
 	}

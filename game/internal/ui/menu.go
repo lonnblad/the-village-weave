@@ -35,7 +35,7 @@ type startFunc func(g *core.Game, replay bool)
 // maxSavesListed is how many of the newest saved games the load menu lists.
 const maxSavesListed = 7
 
-// menu is the main menu (Play, Load game, Exit) or the list of saved games
+// menu is the main menu (Continue, Play, Load game, Exit) or the list of saved games
 // to load, usable with mouse or keyboard (arrow keys / W / S to move,
 // Enter / Space to choose, Esc to go back).
 type menu struct {
@@ -51,13 +51,27 @@ type menu struct {
 }
 
 // newMenu returns the main menu. Loading a game hands it to start.
+// Continue, shown when there is a saved game, opens the newest: the
+// autosave of the game last played, unless a game saved since is newer.
 func newMenu(f *fonts, start startFunc) *menu {
 	m := &menu{fonts: f, lake: &lake{}, tiles: newTileRenderer(90), title: "The Village Weave", back: stay}
-	m.items = []menuItem{
+	if saves := listSaves(saveDir()); len(saves) > 0 {
+		latest := saves[0]
+		m.items = append(m.items, menuItem{label: "Continue", action: func() (sceneID, error) {
+			g, err := latest.load()
+			if err != nil {
+				m.note = "Couldn't load " + latest.name + ": " + err.Error()
+				return stay, nil
+			}
+			start(g, false)
+			return sceneBoard, nil
+		}})
+	}
+	m.items = append(m.items, []menuItem{
 		{label: "Play", action: func() (sceneID, error) { start(nil, false); return sceneBoard, nil }},
 		{label: "Load game", action: func() (sceneID, error) { return sceneLoad, nil }},
 		{label: "Exit", action: func() (sceneID, error) { return stay, ebiten.Termination }},
-	}
+	}...)
 	return m
 }
 
