@@ -295,7 +295,20 @@ func canalMouth(p pen, shade int, at func(t, f float64) (float64, float64), res 
 		p.poly(clr, x0, y0, x1, y1, x2, y2, x3, y3)
 	}
 	sw, cw := canalStoneW/2, canalW/2
+	// The quay's face either side, in courses of dressed stone as at a
+	// town's quay (see shoreSide).
 	strip([3]color.Color{quaySideLight, quaySideMid, quaySideDark}[shade], 0.5-sw, 0.5+sw, 0, 1)
+	for _, side := range [][2]float64{{0.5 - sw, 0.5 - cw}, {0.5 + cw, 0.5 + sw}} {
+		for _, f := range []float64{0.4, 0.8} {
+			x0, y0 := at(side[0], f)
+			x1, y1 := at(side[1], f)
+			p.line(x0, y0, x1, y1, 0.8*res, quayJoint)
+		}
+		mid := (side[0] + side[1]) / 2
+		x0, y0 := at(mid, 0.4)
+		x1, y1 := at(mid, 0.8)
+		p.line(x0, y0, x1, y1, 0.8*res, quayJoint)
+	}
 	strip(quayCap, 0.5-sw, 0.5+sw, 0, 0.14)
 	strip(lakeBase, 0.5-cw, 0.5+cw, 0, 1.02)
 }

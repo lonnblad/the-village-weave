@@ -20,7 +20,7 @@ import (
 
 const (
 	canalW      = 0.15 // the canal's water, in tile radii
-	canalStoneW = 0.24
+	canalStoneW = 0.3
 )
 
 // canalLines returns the canal as lines from the tile's middle out across
@@ -83,17 +83,40 @@ func canalGround(p pen, c tileCtx, t core.TileType) {
 		}
 		q.circle(0, 0, w/2, clr)
 	}
+	// The quay along each side, as at a harbour town's edge: paving, a
+	// darker coping at the cut, and joints across.
 	channel(p, canalStoneW, 1, quayStone)
-	channel(p, canalW, 1, quaySideMid) // the cut's walls
-	// The water, as far down as the lake: kept inside the channel.
+	channel(p, canalW+0.05, 1, quayStoneDark)
+	for _, ln := range lines {
+		ex, ey := ln[1][0]/1.05, ln[1][1]/1.05
+		for k := 1; k < 8; k++ {
+			x, y := ex*float64(k)*0.13, ey*float64(k)*0.13
+			for _, s := range []float64{-1, 1} {
+				nx, ny := -ey*s, ex*s
+				p.line(x+nx*canalW/2, y+ny*canalW/2, x+nx*canalStoneW/2, y+ny*canalStoneW/2, 0.005, quayJoint)
+			}
+		}
+	}
+	// The cut, drawn on its own image and kept inside the channel: its
+	// far wall of dressed stone in courses, and the water, as far down as
+	// the lake.
 	drop := min(tileDepth*c.canalBank(t)/p.sy, 0.75*canalW)
 	b := p.dst.Bounds()
 	mask := ebiten.NewImage(b.Dx(), b.Dy())
-	water := ebiten.NewImage(b.Dx(), b.Dy())
+	cut := ebiten.NewImage(b.Dx(), b.Dy())
 	m, w := p, p
-	m.dst, w.dst = mask, water
-	w.oy += drop * p.u * p.sy
+	m.dst, w.dst = mask, cut
 	channel(m, canalW, 1, color.White)
+	at := func(f float64) pen { q := w; q.oy += f * drop * p.u * p.sy; return q }
+	// Each band is the wall's top edge, lowered: a cap stone, then two
+	// course joints.
+	channel(w, canalW, 1.6, quayCap)
+	channel(at(0.14), canalW, 1.6, quaySideMid)
+	for _, f := range []float64{0.33, 0.66} {
+		channel(at(f), canalW, 1.6, quayJoint)
+		channel(at(f+0.12), canalW, 1.6, quaySideMid)
+	}
+	w = at(1)
 	channel(w, canalW, 1.6, lakeBase) // on out past the edge, to meet the lake
 	for _, ln := range lines {
 		// A ripple down the middle.
@@ -101,10 +124,10 @@ func canalGround(p pen, c tileCtx, t core.TileType) {
 		x1, y1 := ln[0][0]*0.6+ln[1][0]*0.4, ln[0][1]*0.6+ln[1][1]*0.4
 		w.line(x0, y0, x1, y1, 0.012, lakeWave)
 	}
-	mask.DrawImage(water, &ebiten.DrawImageOptions{Blend: ebiten.BlendSourceIn})
+	mask.DrawImage(cut, &ebiten.DrawImageOptions{Blend: ebiten.BlendSourceIn})
 	p.dst.DrawImage(mask, nil)
 	mask.Deallocate()
-	water.Deallocate()
+	cut.Deallocate()
 }
 
 // harbourSight is something of a harbour's, drawn with the tiles' props
