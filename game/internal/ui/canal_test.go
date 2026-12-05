@@ -6,8 +6,9 @@ import (
 	"github.com/lonnblad/the-village-weave/game/internal/core"
 )
 
-// A canal stops short where land is laid across one of its ends later.
-func TestCanalStopsShortOfLand(t *testing.T) {
+// A canal turns where land is laid across its end later, and its edges
+// follow.
+func TestCanalTurnsAtLand(t *testing.T) {
 	b := core.NewBoard()
 	// A harbour town at (1,1), with water at (0,2) shut off from the sea
 	// by forests but for (0,3) (see core/harbour_test.go).
@@ -28,8 +29,14 @@ func TestCanalStopsShortOfLand(t *testing.T) {
 		t.Fatalf("canal edges %v, want both %d and %d", l.canal, way.In, way.Out)
 	}
 	b.Place(h.Neighbors()[way.Out], core.Forest)
+	turned, _ := b.Canal(h)
+	if turned.Out == way.Out {
+		t.Fatalf("the canal still runs out to %d, across land", way.Out)
+	}
 	l = linksFor(b, factsFor(b), h)
-	if !l.canal[way.In] || l.canal[way.Out] {
-		t.Errorf("with land across its end: canal edges %v, want only %d", l.canal, way.In)
+	var want [6]bool
+	want[turned.In], want[turned.Out] = true, true
+	if l.canal != want {
+		t.Errorf("turned canal edges %v, want %v", l.canal, want)
 	}
 }

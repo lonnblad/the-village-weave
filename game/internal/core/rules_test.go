@@ -64,6 +64,7 @@ func (w *world) steps(sc *godog.ScenarioContext) {
 	})
 	sc.Step(`^a tile at (\w+) needs a canal$`, func(n string) error { return w.check(n, "needs a canal", true, w.board.NeedsCanal) })
 	sc.Step(`^a tile at (\w+) needs no canal$`, func(n string) error { return w.check(n, "needs a canal", false, w.board.NeedsCanal) })
+	sc.Step(`^(\w+)'s canal runs from (\w+) to (\w+)$`, w.canalRuns)
 	sc.Step(`^a mountain can't be placed at (\w+)$`, func(n string) error {
 		return w.check(n, "would shut the harbour", true, func(h Hex) bool { return w.board.BlocksHarbour(h, Mountain) })
 	})
@@ -327,4 +328,20 @@ func (w *world) describe(h Hex) string {
 		s += ", worked by nobody"
 	}
 	return s
+}
+
+func (w *world) canalRuns(name, from, to string) error {
+	h, err := w.hex(name)
+	if err != nil {
+		return err
+	}
+	way, ok := w.board.Canal(h)
+	if !ok {
+		return fmt.Errorf("%s has no canal", name)
+	}
+	nb := h.Neighbors()
+	if got := [2]string{w.nameOf(nb[way.In]), w.nameOf(nb[way.Out])}; got != [2]string{from, to} {
+		return fmt.Errorf("%s's canal runs from %s to %s", name, got[0], got[1])
+	}
+	return nil
 }

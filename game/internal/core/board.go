@@ -77,7 +77,8 @@ func NewBoard() *Board {
 // shut a harbour off from the sea. Replacing a tile already there (only
 // done in tests) leaves the roads as they were; see BuildOver.
 func (b *Board) Place(h Hex, t TileType) {
-	if _, ok := b.tiles[h]; !ok {
+	_, built := b.tiles[h]
+	if !built {
 		b.order[h] = len(b.order)
 		if t != Mountain && b.NeedsCanal(h) {
 			b.canals[h] = b.canalWay(h)
@@ -87,6 +88,9 @@ func (b *Board) Place(h Hex, t TileType) {
 	b.clock++
 	b.tiles[h] = t
 	b.cache = nil
+	if !built {
+		b.rerouteCanals(h)
+	}
 	b.layRoads(h)
 	b.settleWork()
 }

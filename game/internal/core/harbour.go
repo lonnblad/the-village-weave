@@ -68,6 +68,46 @@ func (b *Board) canalWay(h Hex) CanalWay {
 	return CanalWay{In: max(in, 0), Out: max(out, 0)}
 }
 
+// rerouteCanals turns any canal that ran out across the spot h, where
+// land has just been laid, to the nearest other water round its tile:
+// open sea if there is any, else other water or a canal, as close round
+// from where it ran as can be. A canal with no water left beside it but
+// at its other end stays as it is, an inlet off that water.
+func (b *Board) rerouteCanals(h Hex) {
+	for _, n := range h.Neighbors() {
+		way, ok := b.canals[n]
+		if !ok {
+			continue
+		}
+		nb := n.Neighbors()
+		for _, end := range []*int{&way.In, &way.Out} {
+			if nb[*end] != h {
+				continue
+			}
+			other := way.In + way.Out - *end
+			sea := b.OpenSea()
+			best, bestScore := -1, 0
+			for d, m := range nb {
+				if d == other || !b.passable(m) {
+					continue
+				}
+				// Open sea first, then the least turn from where it ran.
+				score := 10 - min((d-*end+6)%6, (*end-d+6)%6)
+				if sea[m] {
+					score += 10
+				}
+				if best < 0 || score > bestScore {
+					best, bestScore = d, score
+				}
+			}
+			if best >= 0 {
+				*end = best
+			}
+		}
+		b.canals[n] = way
+	}
+}
+
 // OpenSea returns the water (and canals) a boat can reach from beyond the
 // edge of the land. The map is shared: don't change it.
 func (b *Board) OpenSea() map[Hex]bool {

@@ -107,9 +107,10 @@ type tileLinks struct {
 	// neighbor builds one along the shared edge on its side.
 	wall, wallNear [6]bool
 	// canal[d] is true on a tile with a canal through it, for each edge the
-	// canal runs out to: towards water, or a canal running on. Where land
-	// has since been laid across one of its ends, the canal stops short in
-	// the tile, a stone-lined inlet off the water at its other end.
+	// canal runs out to: towards water, or a canal running on. Land laid
+	// across one of its ends turns it to other water (see Board.Place);
+	// with none left by, it stops short in the tile, a stone-lined inlet
+	// off the water at its other end.
 	canal [6]bool
 	// shops[d] is true on a croft when the neighbor in direction d is a
 	// windmill or kiln it works: a path leads there from its yard.
