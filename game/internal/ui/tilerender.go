@@ -566,7 +566,8 @@ func (tr *tileRenderer) render(t core.TileType, seed uint64, ctx tileCtx, res fl
 
 	// Soft shadow on the water, then the sides.
 	drawShadow(img, cx, cy, r, sy, depth, res)
-	drawSides(img, cx, cy, r, sy, depth, style.sides)
+	drawShallows(img, ctx, t, cx, cy, r, sy, depth, res)
+	drawSides(img, ctx, t, rand.New(rand.NewPCG(seed, 5)), cx, cy, r, sy, depth, res, style.sides)
 
 	// Ground, clipped to the top face: paint it on its own image, then keep
 	// only what falls inside the hex.
@@ -575,6 +576,7 @@ func (tr *tileRenderer) render(t core.TileType, seed uint64, ctx tileCtx, res fl
 	style.ground(gp, rand.New(rand.NewPCG(seed, 1)), ctx)
 	seamGround(gp, rand.New(rand.NewPCG(seed, 3)), ctx, t)
 	wayGround(gp, rand.New(rand.NewPCG(seed, 4)), ctx, t)
+	shoreGround(gp, rand.New(rand.NewPCG(seed, 6)), ctx, t)
 	top := ebiten.NewImage(w, h)
 	// The mask is a hair larger than the hex so neighboring tiles overlap
 	// and no water shows through the seam.
@@ -590,8 +592,8 @@ func (tr *tileRenderer) render(t core.TileType, seed uint64, ctx tileCtx, res fl
 	// seamGround).
 	rim := pen{dst: img, u: 1, sy: 1}
 	for d := range 6 {
-		if ctx.near[d] != 0 {
-			continue
+		if ctx.near[d] != 0 || shoreOf(t) == shoreBeach {
+			continue // a beach runs into the water with no edge
 		}
 		a, b := edgeCorners(d)
 		ax, ay := corner(cx, cy, r, sy, a)
@@ -627,8 +629,9 @@ func drawShadow(dst *ebiten.Image, cx, cy, r, sy, depth, res float64) {
 }
 
 // drawSides draws the visible side faces below the top face's four lower
-// edges, with a darker band at the top (turf) and a soil stratum line.
-func drawSides(dst *ebiten.Image, cx, cy, r, sy, depth float64, sides [3]color.Color) {
+// edges, with a darker band at the top (turf) and a soil stratum line; a
+// face towards the water shows the tile's shore (see shoreSide).
+func drawSides(dst *ebiten.Image, c tileCtx, t core.TileType, rng *rand.Rand, cx, cy, r, sy, depth, res float64, sides [3]color.Color) {
 	p := pen{dst: dst, u: 1, sy: 1}
 	faces := []struct {
 		from int
@@ -639,9 +642,14 @@ func drawSides(dst *ebiten.Image, cx, cy, r, sy, depth float64, sides [3]color.C
 		{2, sides[0]}, // lower left
 		{3, sides[0]}, // left edge (vertical)
 	}
-	for _, f := range faces {
+	for i, f := range faces {
 		ax, ay := corner(cx, cy, r, sy, f.from)
 		bx, by := corner(cx, cy, r, sy, f.from+1)
+		if c.facesWater(faceDir(f.from)) {
+			shoreSide(p, rng, shoreOf(t), [4]int{2, 1, 0, 0}[i], ax, ay, bx, by, depth,
+				c.cornerBank(t, f.from), c.cornerBank(t, f.from+1), res)
+			continue
+		}
 		p.poly(f.clr, ax, ay, bx, by, bx, by+depth, ax, ay+depth)
 		p.poly(soilStratum, ax, ay+depth*0.55, bx, by+depth*0.55, bx, by+depth*0.62, ax, ay+depth*0.62)
 		p.poly(rimDark, ax, ay, bx, by, bx, by+depth*0.18, ax, ay+depth*0.18)

@@ -7,7 +7,6 @@ import (
 	"image"
 	"image/color"
 	"math"
-	"math/rand/v2"
 	"slices"
 	"strings"
 
@@ -452,9 +451,14 @@ func (v *boardView) updateCamera() {
 
 func (v *boardView) Draw(screen *ebiten.Image) {
 	v.tiles.newFrame()
-	screen.DrawImage(v.lake.image(), nil)
+	v.lake.draw(screen, v.panX, v.panY)
 	l := v.layout()
 	px := disp.s // line widths scale with the display
+	skip := core.Hex{Q: math.MaxInt32}
+	if v.preview != nil {
+		skip = v.previewAt
+	}
+	drawBoats(screen, l, v.open, skip, float64(v.lake.frame)/60)
 
 	// Free spots, shown while a card is chosen, and the middle of an empty
 	// board, so it is clear where to start.
@@ -826,42 +830,6 @@ func (v *boardView) drawLabel(dst *ebiten.Image, s, detail string, x, y float64)
 	if detail != "" {
 		drawCentered(dst, detail, v.fonts.small, x, y+30, colorTextMuted)
 	}
-}
-
-// lake is the calm water the board sits on, painted for the window's
-// current size.
-type lake struct {
-	img    *ebiten.Image
-	pw, ph int
-}
-
-func (l *lake) image() *ebiten.Image {
-	if l.img != nil && l.pw == disp.pw && l.ph == disp.ph {
-		return l.img
-	}
-	if l.img != nil {
-		l.img.Deallocate()
-	}
-	l.pw, l.ph = disp.pw, disp.ph
-	l.img = ebiten.NewImage(l.pw, l.ph)
-	l.img.Fill(lakeBase)
-	// Paint in design units; the pattern repeats to fill any shape.
-	p := pen{dst: l.img, u: disp.s, sy: 1}
-	rng := rand.New(rand.NewPCG(7, 7))
-	for ty := 0.0; ty < disp.h; ty += ScreenHeight {
-		for tx := 0.0; tx < disp.w; tx += ScreenWidth {
-			for range 12 {
-				x, y := tx+rng.Float64()*ScreenWidth, ty+rng.Float64()*ScreenHeight
-				p.ellipse(x, y, 60+rng.Float64()*120, 20+rng.Float64()*40, lakeDeep)
-			}
-			for range 110 {
-				x, y := tx+rng.Float64()*ScreenWidth, ty+rng.Float64()*ScreenHeight
-				w := 10 + rng.Float64()*22
-				p.polyline(2, lakeWave, x, y, x+w/2, y-3, x+w, y)
-			}
-		}
-	}
-	return l.img
 }
 
 // signedGoods writes a change in goods, like "+2 wood · -1 grain".

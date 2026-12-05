@@ -163,7 +163,7 @@ func (m *menu) Update() (sceneID, error) {
 
 func (m *menu) Draw(screen *ebiten.Image) {
 	m.tiles.newFrame()
-	screen.DrawImage(m.lake.image(), nil)
+	m.lake.draw(screen, 0, 0)
 
 	// A few tiles floating on the lake, to set the scene.
 	mid, top := disp.w/2, disp.h/2-400
