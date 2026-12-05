@@ -646,7 +646,8 @@ func drawSides(dst *ebiten.Image, c tileCtx, t core.TileType, rng *rand.Rand, cx
 		ax, ay := corner(cx, cy, r, sy, f.from)
 		bx, by := corner(cx, cy, r, sy, f.from+1)
 		if c.facesWater(faceDir(f.from)) {
-			shoreSide(p, rng, shoreOf(t), [4]int{2, 1, 0, 0}[i], ax, ay, bx, by, depth, res)
+			shoreSide(p, rng, shoreOf(t), [4]int{2, 1, 0, 0}[i], ax, ay, bx, by, depth,
+				c.cornerBank(t, f.from), c.cornerBank(t, f.from+1), res)
 			continue
 		}
 		p.poly(f.clr, ax, ay, bx, by, bx, by+depth, ax, ay+depth)

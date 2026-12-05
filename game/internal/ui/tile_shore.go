@@ -48,6 +48,22 @@ func shoreOf(t core.TileType) shoreKind {
 	return shoreBeach
 }
 
+// cornerBank returns how much of the tile's side shows above the water at
+// its corner i: the mean of the banks of the land that meets there. A
+// field beside a mountain rises towards it and falls away to a beach
+// further off, and neighbouring tiles agree on their shared corners, so
+// the waterline runs on from one to the next without a step.
+func (c tileCtx) cornerBank(t core.TileType, i int) float64 {
+	sum, n := shoreOf(t).bank(), 1.0
+	for _, d := range [2]int{(6 - i) % 6, (7 - i) % 6} {
+		if nt := c.near[d]; nt != 0 {
+			sum += shoreOf(nt).bank()
+			n++
+		}
+	}
+	return sum / n
+}
+
 // facesWater reports whether edge d of the tile faces open water.
 func (c tileCtx) facesWater(d int) bool { return c.near[d] == 0 }
 
@@ -109,7 +125,6 @@ func faceDir(from int) int {
 // water edges: below the side faces at the front, at the top face's edge
 // at the back.
 func drawShallows(dst *ebiten.Image, c tileCtx, t core.TileType, cx, cy, r, sy, depth, res float64) {
-	depth *= shoreOf(t).bank() // the waterline
 	p := pen{dst: dst, u: 1, sy: 1}
 	for d := range 6 {
 		if !c.facesWater(d) {
@@ -121,14 +136,16 @@ func drawShallows(dst *ebiten.Image, c tileCtx, t core.TileType, cx, cy, r, sy, 
 		// Where the water meets the land: along the foot of the side faces
 		// at the front, down the full height of the tile on the sides, and
 		// at the top face's edge at the back.
+		// The waterline, at each corner's own height (see cornerBank).
+		da, db := depth*c.cornerBank(t, a), depth*c.cornerBank(t, b)
 		switch d {
 		case core.SouthEast, core.SouthWest:
-			ay += depth
-			by += depth
+			ay += da
+			by += db
 		case core.East:
-			by += depth // b is the lower corner
+			by += db // b is the lower corner
 		case core.West:
-			ay += depth // a is the lower corner
+			ay += da // a is the lower corner
 		}
 		ex, ey := edgeDir(d)
 		ey *= sy
@@ -168,25 +185,31 @@ func drawShallows(dst *ebiten.Image, c tileCtx, t core.TileType, cx, cy, r, sy, 
 }
 
 // shoreSide draws the side face between corners a and b (screen points,
-// with the face depth tall below them) for a shore of kind k.
-// Only the bank above the water shows: the rest of the side is under it,
-// a darker slope seen through the water.
-func shoreSide(p pen, rng *rand.Rand, k shoreKind, shade int, ax, ay, bx, by, full, res float64) {
-	depth := full * k.bank()
-	if depth < full {
-		p.poly(submerged, ax, ay+depth, bx, by+depth, bx, by+full*0.75, ax, ay+full*0.75)
+// with the face full tall below them) for a shore of kind k.
+// Only the bank above the water shows, bankA of the side's height at a
+// and bankB at b (see cornerBank): the rest of the side is under it, a
+// darker slope seen through the water.
+func shoreSide(p pen, rng *rand.Rand, k shoreKind, shade int, ax, ay, bx, by, full, bankA, bankB, res float64) {
+	da, db := full*bankA, full*bankB
+	under := full * max(0.75, bankA, bankB)
+	p.poly(submerged, ax, ay+da, bx, by+db, bx, by+under, ax, ay+under)
+	// band is the strip of the bank from f0 to f1 of its height.
+	band := func(clr color.Color, f0, f1 float64) {
+		p.poly(clr, ax, ay+da*f0, bx, by+db*f0, bx, by+db*f1, ax, ay+da*f1)
 	}
-	face := func(clr color.Color) { p.poly(clr, ax, ay, bx, by, bx, by+depth, ax, ay+depth) }
-	at := func(t, f float64) (float64, float64) { return ax + (bx-ax)*t, ay + (by-ay)*t + depth*f }
+	face := func(clr color.Color) { band(clr, 0, 1) }
+	at := func(t, f float64) (float64, float64) {
+		return ax + (bx-ax)*t, ay + (by-ay)*t + (da+(db-da)*t)*f
+	}
 	switch k {
 	case shoreBeach:
 		face([3]color.Color{sandSideLight, sandSideMid, sandSideDark}[shade])
 		// The beach runs down into the water: a wet band at the bottom.
-		p.poly(sandWet, ax, ay+depth*0.65, bx, by+depth*0.65, bx, by+depth, ax, ay+depth)
-		p.poly(sandLip, ax, ay, bx, by, bx, by+depth*0.12, ax, ay+depth*0.12)
+		band(sandWet, 0.65, 1)
+		band(sandLip, 0, 0.12)
 	case shoreSlabs:
 		face([3]color.Color{soilLight, soilMid, soilDark}[shade])
-		p.poly(rimDark, ax, ay, bx, by, bx, by+depth*0.18, ax, ay+depth*0.18)
+		band(rimDark, 0, 0.18)
 		// Boulders along the waterline, half in the water.
 		n := int(math.Hypot(bx-ax, by-ay)/(full*0.6)) + 1
 		for i := range n {
@@ -205,7 +228,7 @@ func shoreSide(p pen, rng *rand.Rand, k shoreKind, shade int, ax, ay, bx, by, fu
 			x1, y1 := at(t+(rng.Float64()-0.5)*0.05, 0.7+rng.Float64()*0.3)
 			p.line(x0, y0, x1, y1, 0.9*res, graniteCrack)
 		}
-		p.poly(rimDark, ax, ay, bx, by, bx, by+depth*0.1, ax, ay+depth*0.1)
+		band(rimDark, 0, 0.1)
 		// Fallen rock at its foot.
 		m := int(math.Hypot(bx-ax, by-ay)/(full*1.2)) + 1
 		for i := range m {
@@ -229,6 +252,6 @@ func shoreSide(p pen, rng *rand.Rand, k shoreKind, shade int, ax, ay, bx, by, fu
 				p.line(xa, ya, xb, yb, 0.8*res, quayJoint)
 			}
 		}
-		p.poly(quayCap, ax, ay, bx, by, bx, by+depth*0.14, ax, ay+depth*0.14)
+		band(quayCap, 0, 0.14)
 	}
 }
