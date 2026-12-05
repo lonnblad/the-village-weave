@@ -151,6 +151,44 @@ func canalCut(p pen, c tileCtx, t core.TileType, clip func(pen)) {
 	cut.Deallocate()
 }
 
+// canalFootbridges lays a plank footbridge over the canal for each of a
+// village's tracks (in directions dirs) and paths that crosses it: they all start
+// in the middle of the tile, where the canal runs, so the bridges meet
+// there. A main road crosses on its own (see wayGround), and a track
+// along the canal has nothing to cross.
+func canalFootbridges(p pen, c tileCtx, dirs []int) {
+	const span = 0.21 // out past the stone edging, at the least slant
+	w := streetW + 0.02
+	var crossing []int
+	for d := range 6 {
+		if (slices.Contains(dirs, d) || c.way.Path[d]) && !c.canal[d] && !c.way.Road[d] {
+			crossing = append(crossing, d)
+		}
+	}
+	if len(crossing) == 0 {
+		return
+	}
+	for _, d := range crossing {
+		ex, ey := edgeDir(d)
+		p.line(0, 0.02, ex*span, ey*span+0.02, w+0.02, jettyShade)
+	}
+	p.circle(0, 0.02, (w+0.02)/2, jettyShade)
+	for _, d := range crossing {
+		ex, ey := edgeDir(d)
+		p.line(0, 0.02, ex*span, ey*span+0.02, w, jettyPlank)
+	}
+	p.circle(0, 0.02, w/2, jettyPlank)
+	for _, d := range crossing {
+		// Planks laid across the way.
+		ex, ey := edgeDir(d)
+		nx, ny := -ey*w/2, ex*w/2
+		for k := w / 2; k < span; k += 0.03 {
+			x, y := ex*k, ey*k+0.02
+			p.line(x-nx, y-ny, x+nx, y+ny, 0.004, jettyShade)
+		}
+	}
+}
+
 // harbourSight is something of a harbour's, drawn with the tiles' props
 // in order of depth: y is where it stands on screen.
 type harbourSight struct {

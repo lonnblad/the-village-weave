@@ -130,12 +130,17 @@ func villageObjects(p pen, rng *rand.Rand, c tileCtx) []prop {
 	rng.Shuffle(len(pockets), func(i, j int) { pockets[i], pockets[j] = pockets[j], pockets[i] })
 	for i, place := range pockets {
 		x, y := cornerDir(i)
+		if c.onCanal(x*0.52, y*0.52, 0.12) {
+			continue // no room beside the canal
+		}
 		place(x*0.52, y*0.52)
 	}
 
 	// The well sweep stands in the yard, beside the roads.
 	wx, wy := cornerDir(rng.IntN(6))
-	add(wx*0.13, wy*0.1+0.03, wellSweep)
+	if !c.onCanal(wx*0.13, wy*0.1+0.03, 0.04) {
+		add(wx*0.13, wy*0.1+0.03, wellSweep)
+	}
 
 	// Roundpole fences along front edges that don't lead to another
 	// village, and where a track leads out into the fields, a gate.
@@ -145,6 +150,9 @@ func villageObjects(p pen, rng *rand.Rand, c tileCtx) []prop {
 			x, y := alongEdge(d, t, 0.84)
 			stakes := n%4 == 0
 			n++
+			if c.onCanal(x, y, 0.03) {
+				continue
+			}
 			add(x, y, func(q pen) { fenceSection(q, stakes) })
 		}
 	}

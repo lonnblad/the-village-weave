@@ -591,6 +591,9 @@ func (tr *tileRenderer) render(t core.TileType, seed uint64, ctx tileCtx, res fl
 	shoreGround(gp, rand.New(rand.NewPCG(seed, 6)), ctx, t)
 	canalGround(gp, ctx, t)
 	wayGround(gp, rand.New(rand.NewPCG(seed, 4)), ctx, t) // over a canal: a bridge
+	if t == core.City && !ctx.town && ctx.hasCanal() {
+		canalFootbridges(gp, ctx, villageRoads(ctx))
+	}
 	top := ebiten.NewImage(w, h)
 	// The mask is a hair larger than the hex so neighboring tiles overlap
 	// and no water shows through the seam.
