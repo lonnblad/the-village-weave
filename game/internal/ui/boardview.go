@@ -458,7 +458,6 @@ func (v *boardView) Draw(screen *ebiten.Image) {
 	if v.preview != nil {
 		skip = v.previewAt
 	}
-	drawHarbours(screen, l, v.game.Board(), float64(v.lake.frame)/60)
 	drawBoats(screen, l, v.open, skip, v.game.Board(), float64(v.lake.frame)/60)
 
 	// Free spots, shown while a card is chosen, and the middle of an empty
@@ -500,14 +499,23 @@ func (v *boardView) Draw(screen *ebiten.Image) {
 	// Back to front as they stand on screen, which the board's own order
 	// is only while it isn't turned.
 	slices.SortStableFunc(visible, func(a, b shown) int { return cmp.Or(cmp.Compare(a.cy, b.cy), cmp.Compare(a.cx, b.cx)) })
+	// Harbour wharves and ships go in among the props, in order of depth.
+	sights := harbourSights(l, board, float64(v.lake.frame)/60)
 	for _, layer := range []tileLayer{layerBase, layerProps} {
 		for _, s := range visible {
+			for layer == layerProps && len(sights) > 0 && sights[0].y <= s.cy {
+				sights[0].draw(screen)
+				sights = sights[1:]
+			}
 			alpha := 1.0
 			if v.preview != nil && s.pt.Hex == v.previewAt && v.hoverKind == hoverOpen {
 				alpha = 0.85
 			}
 			v.tiles.draw(screen, layer, s.pt.Type, s.pt.Hex, s.links, s.cx, s.cy, v.scale(), alpha)
 		}
+	}
+	for _, s := range sights {
+		s.draw(screen)
 	}
 
 	// With time to spare, render the tiles just off screen, nearest

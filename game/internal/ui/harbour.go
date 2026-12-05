@@ -1,15 +1,19 @@
 package ui
 
 import (
+	"cmp"
+	"maps"
 	"math"
+	"slices"
 
 	"github.com/hajimehoshi/ebiten/v2"
 
 	"github.com/lonnblad/the-village-weave/game/internal/core"
 )
 
-// Harbours and canals (see core/harbour.go). A harbour town has a jetty
-// out into each gap of its ring, with boats moored along it. A canal runs
+// Harbours and canals (see core/harbour.go). A harbour town has a timber
+// wharf along its edge facing each gap of its ring, with a sailing ship
+// moored at it. A canal runs
 // through its tile from the middle out to each edge with water (or another
 // canal) beyond, lined with stone; roads cross it on bridges.
 
@@ -67,57 +71,162 @@ func canalGround(p pen, c tileCtx) {
 	}
 }
 
-// drawHarbours draws each harbour town's jetties, with boats moored along
-// them, on the water of layout l at time t (seconds).
-func drawHarbours(dst *ebiten.Image, l hexLayout, b *core.Board, t float64) {
+// harbourSight is something of a harbour's, drawn with the tiles' props
+// in order of depth: y is where it stands on screen.
+type harbourSight struct {
+	y    float64
+	draw func(dst *ebiten.Image)
+}
+
+// harbourSights returns each harbour town's wharves, and the ships moored
+// at them, on layout l at time t (seconds).
+func harbourSights(l hexLayout, b *core.Board, t float64) []harbourSight {
 	if l.size < boatMinPx {
-		return
+		return nil
 	}
-	for centre, gaps := range b.Harbours() {
+	var out []harbourSight
+	shipped := map[core.Hex]bool{} // one ship to a gap, which two towns may share
+	centres := slices.SortedFunc(maps.Keys(b.Harbours()), func(a, c core.Hex) int { return cmp.Or(cmp.Compare(a.R, c.R), cmp.Compare(a.Q, c.Q)) })
+	for _, centre := range centres {
+		gaps := b.Harbours()[centre]
 		cx, cy := l.center(centre)
+		rc := rotateHex(centre, l.rot)
 		for _, g := range gaps {
+			// The edge of the town facing the gap, as seen on screen.
+			nb := rc.Neighbors()
+			d := slices.Index(nb[:], rotateHex(g, l.rot))
 			gx, gy := l.center(g)
-			dx, dy := gx-cx, gy-cy
-			// From under the town's edge out into the water.
-			x0, y0 := cx+dx*0.42, cy+dy*0.42
-			x1, y1 := cx+dx*0.8, cy+dy*0.8
-			n := math.Hypot(dx, dy)
-			ux, uy := dx/n, dy/n // along the jetty
-			p := pen{dst: dst, u: 1, sy: 1}
-			w := l.size * 0.09
-			// Posts, then the planking on them.
-			for k := range 4 {
-				f := 0.47 + float64(k)*0.11
-				px, py := cx+dx*f, cy+dy*f
-				for _, side := range []float64{-1, 1} {
-					sx, sy := px-uy*w*0.5*side, py+ux*w*0.5*side*tileSquash
-					p.line(sx, sy, sx, sy+l.size*0.05, l.size*0.014, jettyPost)
-				}
-			}
-			p.line(x0, y0+l.size*0.012, x1, y1+l.size*0.012, w, jettyShade)
-			p.line(x0, y0, x1, y1, w, jettyPlank)
-			for k := range 9 {
-				f := 0.45 + float64(k)*0.04
-				px, py := cx+dx*f, cy+dy*f
-				p.line(px-uy*w*0.5, py+ux*w*0.5*tileSquash, px+uy*w*0.5, py-ux*w*0.5*tileSquash, l.size*0.004, jettyShade)
-			}
-			// A boat moored either side of the jetty's end.
 			hash := spotHash(g)
-			for i, side := range []float64{-1, 1} {
-				if i == 1 && hash%2 == 0 {
-					break // only one, now and then
-				}
-				bx := cx + dx*0.7 - uy*l.size*0.16*side
-				by := cy + dy*0.7 + ux*l.size*0.16*side*tileSquash
-				phase := float64(hash%1000)/1000*2*math.Pi + float64(i)
-				bob := math.Sin(t*1.5 + phase)
-				bp := pen{dst: dst, ox: bx, oy: by + bob*l.size*0.008, u: l.size, sy: 1}
-				facing := 1.0
-				if ux < 0 {
-					facing = -1
-				}
-				drawBoat(bp, (hash>>3+uint32(i))%2 == 0, facing, bob)
+			out = append(out, harbourSight{(cy + gy) / 2, func(dst *ebiten.Image) { drawWharf(dst, l, cx, cy, d, hash) }})
+			if !shipped[g] {
+				shipped[g] = true
+				out = append(out, harbourSight{gy + l.size*0.25, func(dst *ebiten.Image) { drawShip(dst, l, cx, cy, gx, gy, hash, t) }})
 			}
 		}
 	}
+	slices.SortFunc(out, func(a, b harbourSight) int { return cmp.Compare(a.y, b.y) })
+	return out
+}
+
+// wharfOut is how far the wharf reaches out into the water, in tile radii.
+const wharfOut = 0.3
+
+// drawWharf draws a timber wharf at quay height along the edge of the town
+// tile centred on (cx, cy) that faces screen direction d: planking, its
+// front on posts down into the water, bollards, and goods stacked on it.
+func drawWharf(dst *ebiten.Image, l hexLayout, cx, cy float64, d int, hash uint32) {
+	r, sy := l.size, tileSquash
+	a, b := edgeCorners(d)
+	ax, ay := corner(cx, cy, r, sy, a)
+	bx, by := corner(cx, cy, r, sy, b)
+	ex, ey := edgeDir(d)
+	ox, oy := ex*r*wharfOut, ey*r*wharfOut*sy // out over the water
+	// Pulled in a little at the ends, clear of the ring's quays.
+	inset := 0.08
+	ax, ay, bx, by = ax+(bx-ax)*inset, ay+(by-ay)*inset, bx-(bx-ax)*inset, by-(by-ay)*inset
+	p := pen{dst: dst, u: 1, sy: 1}
+	thick := tileDepth * r * shoreQuay.bank()
+	// The front, down to the water, on posts.
+	p.poly(wharfFront, ax+ox, ay+oy, bx+ox, by+oy, bx+ox, by+oy+thick, ax+ox, ay+oy+thick)
+	for k := range 7 {
+		f := float64(k) / 6
+		x, y := ax+ox+(bx-ax)*f, ay+oy+(by-ay)*f
+		p.line(x, y, x, y+thick*1.15, r*0.018, jettyPost)
+	}
+	// The deck, plank by plank.
+	p.poly(jettyPlank, ax, ay, bx, by, bx+ox, by+oy, ax+ox, ay+oy)
+	for k := 1; k < 14; k++ {
+		f := float64(k) / 14
+		x, y := ax+(bx-ax)*f, ay+(by-ay)*f
+		p.line(x, y, x+ox, y+oy, r*0.004, jettyShade)
+	}
+	p.line(ax+ox, ay+oy, bx+ox, by+oy, r*0.012, jettyShade)
+	// Bollards along the front, and goods: barrels and crates.
+	for _, f := range []float64{0.2, 0.8} {
+		x, y := ax+ox*0.85+(bx-ax)*f, ay+oy*0.85+(by-ay)*f
+		p.line(x, y, x, y-r*0.035, r*0.03, bollard)
+		p.ellipse(x, y-r*0.035, r*0.017, r*0.008, bollardTop)
+	}
+	up := pen{dst: dst, u: r, sy: 1}
+	for i := range 3 {
+		f := 0.35 + float64(i)*0.1 + float64(hash>>uint(i)%3)*0.02
+		x, y := ax+ox*0.45+(bx-ax)*f, ay+oy*0.45+(by-ay)*f
+		if (hash>>uint(4+i))%2 == 0 {
+			barrel(up.at0(x, y))
+		} else {
+			crate(up.at0(x, y))
+		}
+	}
+}
+
+// at0 returns an upright pen with its origin at the screen point (x, y).
+func (p pen) at0(x, y float64) pen { return pen{dst: p.dst, ox: x, oy: y, u: p.u, sy: 1} }
+
+func barrel(p pen) {
+	p.poly(barrelWood, -0.03, 0, -0.03, -0.065, 0.03, -0.065, 0.03, 0)
+	p.ellipse(0, 0, 0.03, 0.012, barrelWood)
+	p.ellipse(0, -0.065, 0.03, 0.012, barrelTop)
+	p.line(-0.03, -0.022, 0.03, -0.022, 0.006, barrelHoop)
+	p.line(-0.03, -0.048, 0.03, -0.048, 0.006, barrelHoop)
+}
+
+func crate(p pen) {
+	p.poly(crateSide, -0.04, 0, -0.04, -0.06, 0, -0.045, 0, 0.015)
+	p.poly(crateFront, 0, 0.015, 0, -0.045, 0.045, -0.06, 0.045, 0)
+	p.poly(crateTop, -0.04, -0.06, 0, -0.075, 0.045, -0.06, 0, -0.045)
+}
+
+// drawShip draws a two-masted coasting ship (a galeas) moored in the gap
+// at (gx, gy), alongside the wharf of the town at (cx, cy): its hull
+// rocking gently, its gaff sails half set.
+func drawShip(dst *ebiten.Image, l hexLayout, cx, cy, gx, gy float64, hash uint32, t float64) {
+	phase := float64(hash%1000) / 1000 * 2 * math.Pi
+	bob := math.Sin(t*1.2 + phase)
+	// Lying off the wharf, in the middle of the gap.
+	x := gx + (cx-gx)*0.12
+	y := gy + (cy-gy)*0.12 + bob*l.size*0.006
+	f := 1.0
+	if hash%2 == 0 {
+		f = -1 // bow to the left
+	}
+	p := pen{dst: dst, ox: x, oy: y, u: l.size, sy: 1}
+	tilt := bob * 0.01
+	// Its reflection and the ripples round it.
+	p.ellipse(0, 0.03, 0.42, 0.06, shipShadow)
+	p.ellipse(0, 0.025, 0.46, 0.05, boatRipple)
+	// The hull: tarred black below, a painted strake, the bow raised.
+	p.poly(shipHull,
+		-f*0.36, -0.07+tilt, f*0.4, -0.1-tilt,
+		f*0.3, 0.02, -f*0.3, 0.02)
+	p.poly(shipStrake,
+		-f*0.36, -0.07+tilt, f*0.4, -0.1-tilt,
+		f*0.385, -0.075-tilt, -f*0.355, -0.05+tilt)
+	p.line(-f*0.36, -0.07+tilt, f*0.4, -0.1-tilt, 0.008, shipRail)
+	// Two masts, the main mast aft and taller, with gaff sails and a jib.
+	masts := []struct{ x, h float64 }{{-f * 0.12, 0.62}, {f * 0.14, 0.52}}
+	for _, m := range masts {
+		base := -0.075 - tilt*m.x/0.3*f
+		p.line(m.x, base, m.x, base-m.h, 0.012, shipMast)
+		// The sail, set aft of its mast, bellied a little by the wind.
+		top, foot := base-m.h+0.06, base-0.06
+		aft := m.x - f*0.24
+		p.poly(shipSail,
+			m.x, top, aft, top+0.04, aft-f*0.01, foot, m.x, foot)
+		p.poly(shipSailShade,
+			aft, top+0.04, aft-f*0.01, foot, aft+f*0.05, foot, aft+f*0.04, top+0.06)
+		for k := 1; k < 4; k++ {
+			fy := top + (foot-top)*float64(k)/4
+			p.line(m.x, fy, aft-f*0.005, fy+0.01*float64(k), 0.004, shipSeam)
+		}
+	}
+	// The jib from the foremast to the bowsprit.
+	fm := masts[1]
+	bow := f * 0.52
+	p.line(f*0.38, -0.1, bow, -0.13, 0.01, shipMast)
+	p.poly(shipSail, fm.x+f*0.01, -0.075-fm.h+0.05, bow-f*0.01, -0.125, fm.x+f*0.03, -0.12)
+	// A pennant at the main masthead, streaming in the wind.
+	mm := masts[0]
+	top := -0.075 - mm.h
+	flap := math.Sin(t*3+phase) * 0.01
+	p.poly(shipPennant, mm.x, top, mm.x, top+0.025, mm.x-f*0.12, top+0.015+flap)
 }

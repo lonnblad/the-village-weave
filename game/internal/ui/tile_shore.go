@@ -152,6 +152,11 @@ func drawShallows(dst *ebiten.Image, c tileCtx, t core.TileType, cx, cy, r, sy, 
 		if ey < 0 {
 			ey *= 0.6 // the back shallows show less, seen from above at a slant
 		}
+		// A quay stands in deep water: only a thin line of foam at its foot.
+		if shoreOf(t) == shoreQuay {
+			p.line(ax, ay, bx, by, 1.5*res, foamLine)
+			continue
+		}
 		// A beach runs on under the water: a sandy shelf in the shallows.
 		if shoreOf(t) == shoreBeach {
 			w := 0.16 * r
