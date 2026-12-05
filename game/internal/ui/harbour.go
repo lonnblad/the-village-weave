@@ -2,6 +2,7 @@ package ui
 
 import (
 	"cmp"
+	"image/color"
 	"maps"
 	"math"
 	"slices"
@@ -49,26 +50,61 @@ func (c tileCtx) onCanal(x, y, margin float64) bool {
 	return false
 }
 
-// canalGround paints the canal: a channel of water edged with stone.
-func canalGround(p pen, c tileCtx) {
+// canalBank returns how far below the ground the canal's water lies, as a
+// part of the tile's side: the lake's level where the canal runs out to it
+// (see cornerBank), so the canal meets the lake flush.
+func (c tileCtx) canalBank(t core.TileType) float64 {
+	sum, n := 0.0, 0
+	for d, on := range c.canal {
+		if on && c.facesWater(d) {
+			a, b := edgeCorners(d)
+			sum += (c.cornerBank(t, a) + c.cornerBank(t, b)) / 2
+			n++
+		}
+	}
+	if n == 0 {
+		return shoreOf(t).bank()
+	}
+	return sum / float64(n)
+}
+
+// canalGround paints the canal on a tile of type t: a channel cut down
+// into the land and lined with stone, its water level with the lake's.
+// From above, the water shows lower down the channel than its edges, and
+// the far wall of the cut shows above it.
+func canalGround(p pen, c tileCtx, t core.TileType) {
 	if !c.hasCanal() {
 		return
 	}
 	lines := c.canalLines()
-	for _, ln := range lines {
-		p.line(ln[0][0], ln[0][1], ln[1][0], ln[1][1], canalStoneW, quayStone)
+	channel := func(q pen, w, reach float64, clr color.Color) {
+		for _, ln := range lines {
+			q.line(ln[0][0], ln[0][1], ln[1][0]*reach, ln[1][1]*reach, w, clr)
+		}
+		q.circle(0, 0, w/2, clr)
 	}
-	p.circle(0, 0, canalStoneW/2, quayStone)
-	for _, ln := range lines {
-		p.line(ln[0][0], ln[0][1], ln[1][0], ln[1][1], canalW, lakeBase)
-	}
-	p.circle(0, 0, canalW/2, lakeBase)
+	channel(p, canalStoneW, 1, quayStone)
+	channel(p, canalW, 1, quaySideMid) // the cut's walls
+	// The water, as far down as the lake: kept inside the channel.
+	drop := min(tileDepth*c.canalBank(t)/p.sy, 0.75*canalW)
+	b := p.dst.Bounds()
+	mask := ebiten.NewImage(b.Dx(), b.Dy())
+	water := ebiten.NewImage(b.Dx(), b.Dy())
+	m, w := p, p
+	m.dst, w.dst = mask, water
+	w.oy += drop * p.u * p.sy
+	channel(m, canalW, 1, color.White)
+	channel(w, canalW, 1.6, lakeBase) // on out past the edge, to meet the lake
 	for _, ln := range lines {
 		// A ripple down the middle.
 		x0, y0 := ln[0][0]*0.3+ln[1][0]*0.7, ln[0][1]*0.3+ln[1][1]*0.7
 		x1, y1 := ln[0][0]*0.6+ln[1][0]*0.4, ln[0][1]*0.6+ln[1][1]*0.4
-		p.line(x0, y0, x1, y1, 0.012, lakeWave)
+		w.line(x0, y0, x1, y1, 0.012, lakeWave)
 	}
+	mask.DrawImage(water, &ebiten.DrawImageOptions{Blend: ebiten.BlendSourceIn})
+	p.dst.DrawImage(mask, nil)
+	mask.Deallocate()
+	water.Deallocate()
 }
 
 // harbourSight is something of a harbour's, drawn with the tiles' props

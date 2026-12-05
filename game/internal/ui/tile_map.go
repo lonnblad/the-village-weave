@@ -74,6 +74,7 @@ func (tr *tileRenderer) renderMap(t core.TileType, seed uint64, ctx tileCtx, res
 		}
 	}
 
+	canalGround(ground, ctx, t)
 	for d, road := range ctx.way.Road {
 		if road {
 			ex, ey := edgeDir(d)

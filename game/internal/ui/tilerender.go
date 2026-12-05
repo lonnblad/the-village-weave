@@ -583,7 +583,7 @@ func (tr *tileRenderer) render(t core.TileType, seed uint64, ctx tileCtx, res fl
 	style.ground(gp, rand.New(rand.NewPCG(seed, 1)), ctx)
 	seamGround(gp, rand.New(rand.NewPCG(seed, 3)), ctx, t)
 	shoreGround(gp, rand.New(rand.NewPCG(seed, 6)), ctx, t)
-	canalGround(gp, ctx)
+	canalGround(gp, ctx, t)
 	wayGround(gp, rand.New(rand.NewPCG(seed, 4)), ctx, t) // over a canal: a bridge
 	top := ebiten.NewImage(w, h)
 	// The mask is a hair larger than the hex so neighboring tiles overlap
@@ -606,11 +606,23 @@ func (tr *tileRenderer) render(t core.TileType, seed uint64, ctx tileCtx, res fl
 		a, b := edgeCorners(d)
 		ax, ay := corner(cx, cy, r, sy, a)
 		bx, by := corner(cx, cy, r, sy, b)
-		rim.line(ax, ay, bx, by, 2*res, rimDark)
-		if d == core.West || d == core.NorthWest || d == core.NorthEast {
-			ax, ay = corner(cx, cy, r-1.5*res, sy, a)
-			bx, by = corner(cx, cy, r-1.5*res, sy, b)
-			rim.line(ax, ay, bx, by, 1.5*res, rimLight)
+		lx, ly := corner(cx, cy, r-1.5*res, sy, a)
+		mx, my := corner(cx, cy, r-1.5*res, sy, b)
+		// Broken where a canal runs out across the edge.
+		spans := [][2]float64{{0, 1}}
+		if ctx.canal[d] {
+			spans = [][2]float64{{0, 0.5 - canalStoneW/2}, {0.5 + canalStoneW/2, 1}}
+		}
+		for _, s := range spans {
+			lerp := func(x0, y0, x1, y1, t float64) (float64, float64) { return x0 + (x1-x0)*t, y0 + (y1-y0)*t }
+			x0, y0 := lerp(ax, ay, bx, by, s[0])
+			x1, y1 := lerp(ax, ay, bx, by, s[1])
+			rim.line(x0, y0, x1, y1, 2*res, rimDark)
+			if d == core.West || d == core.NorthWest || d == core.NorthEast {
+				x0, y0 = lerp(lx, ly, mx, my, s[0])
+				x1, y1 = lerp(lx, ly, mx, my, s[1])
+				rim.line(x0, y0, x1, y1, 1.5*res, rimLight)
+			}
 		}
 	}
 
@@ -655,7 +667,7 @@ func drawSides(dst *ebiten.Image, c tileCtx, t core.TileType, rng *rand.Rand, cx
 		bx, by := corner(cx, cy, r, sy, f.from+1)
 		if c.facesWater(faceDir(f.from)) {
 			shoreSide(p, rng, shoreOf(t), [4]int{2, 1, 0, 0}[i], ax, ay, bx, by, depth,
-				c.cornerBank(t, f.from), c.cornerBank(t, f.from+1), res)
+				c.cornerBank(t, f.from), c.cornerBank(t, f.from+1), res, c.canal[faceDir(f.from)])
 			continue
 		}
 		p.poly(f.clr, ax, ay, bx, by, bx, by+depth, ax, ay+depth)
