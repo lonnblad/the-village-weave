@@ -47,7 +47,7 @@ func (tr *tileRenderer) renderMap(t core.TileType, seed uint64, ctx tileCtx, res
 
 	base := ebiten.NewImage(w, h)
 	drawShadow(base, cx, cy, r, sy, depth, res)
-	drawShallows(base, ctx, cx, cy, r, sy, depth, res)
+	drawShallows(base, ctx, t, cx, cy, r, sy, depth, res)
 	drawSides(base, ctx, t, rand.New(rand.NewPCG(seed, 5)), cx, cy, r, sy, depth, res, styleFor(t).sides)
 
 	// The ground on its own image, kept to the top face (see render).

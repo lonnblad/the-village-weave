@@ -19,6 +19,13 @@ import (
 //
 // Every shore has light shallows and a line of foam where it meets the lake.
 
+// bank returns how much of a tile's side shows above the water at a shore
+// of kind k: a beach runs almost flush into the lake, a forest shore sits
+// low, a quay stands a little higher and a cliff rises its full height.
+func (k shoreKind) bank() float64 {
+	return [...]float64{shoreBeach: 0.15, shoreSlabs: 0.4, shoreCliff: 1, shoreQuay: 0.7}[k]
+}
+
 // shoreKind is how a tile of type t meets the water.
 type shoreKind int
 
@@ -101,7 +108,8 @@ func faceDir(from int) int {
 // drawShallows paints the light shallows and the foam around the tile's
 // water edges: below the side faces at the front, at the top face's edge
 // at the back.
-func drawShallows(dst *ebiten.Image, c tileCtx, cx, cy, r, sy, depth, res float64) {
+func drawShallows(dst *ebiten.Image, c tileCtx, t core.TileType, cx, cy, r, sy, depth, res float64) {
+	depth *= shoreOf(t).bank() // the waterline
 	p := pen{dst: dst, u: 1, sy: 1}
 	for d := range 6 {
 		if !c.facesWater(d) {
@@ -127,7 +135,16 @@ func drawShallows(dst *ebiten.Image, c tileCtx, cx, cy, r, sy, depth, res float6
 		if ey < 0 {
 			ey *= 0.6 // the back shallows show less, seen from above at a slant
 		}
-		// Two bands, fading out; their ends reach round the corners so the
+		// A beach runs on under the water: a sandy shelf in the shallows.
+		if shoreOf(t) == shoreBeach {
+			w := 0.16 * r
+			p.poly(sandShelf,
+				ax, ay, bx, by,
+				bx+ex*w*0.6+(bx-ax)*0.04, by+ey*w*0.6+(by-ay)*0.04,
+				(ax+bx)/2+ex*w, (ay+by)/2+ey*w,
+				ax+ex*w*0.6-(bx-ax)*0.04, ay+ey*w*0.6-(by-ay)*0.04)
+		}
+		// Bands fading out; their ends reach round the corners so the
 		// shallows of neighboring edges run on into each other.
 		for _, band := range []struct {
 			w   float64
@@ -152,7 +169,13 @@ func drawShallows(dst *ebiten.Image, c tileCtx, cx, cy, r, sy, depth, res float6
 
 // shoreSide draws the side face between corners a and b (screen points,
 // with the face depth tall below them) for a shore of kind k.
-func shoreSide(p pen, rng *rand.Rand, k shoreKind, shade int, ax, ay, bx, by, depth, res float64) {
+// Only the bank above the water shows: the rest of the side is under it,
+// a darker slope seen through the water.
+func shoreSide(p pen, rng *rand.Rand, k shoreKind, shade int, ax, ay, bx, by, full, res float64) {
+	depth := full * k.bank()
+	if depth < full {
+		p.poly(submerged, ax, ay+depth, bx, by+depth, bx, by+full*0.75, ax, ay+full*0.75)
+	}
 	face := func(clr color.Color) { p.poly(clr, ax, ay, bx, by, bx, by+depth, ax, ay+depth) }
 	at := func(t, f float64) (float64, float64) { return ax + (bx-ax)*t, ay + (by-ay)*t + depth*f }
 	switch k {
@@ -165,17 +188,17 @@ func shoreSide(p pen, rng *rand.Rand, k shoreKind, shade int, ax, ay, bx, by, de
 		face([3]color.Color{soilLight, soilMid, soilDark}[shade])
 		p.poly(rimDark, ax, ay, bx, by, bx, by+depth*0.18, ax, ay+depth*0.18)
 		// Boulders along the waterline, half in the water.
-		n := int(math.Hypot(bx-ax, by-ay)/(depth*0.9)) + 1
+		n := int(math.Hypot(bx-ax, by-ay)/(full*0.6)) + 1
 		for i := range n {
-			x, y := at((float64(i)+0.3+rng.Float64()*0.4)/float64(n), 0.8)
-			rx := depth * (0.3 + rng.Float64()*0.25)
+			x, y := at((float64(i)+0.3+rng.Float64()*0.4)/float64(n), 0.95)
+			rx := full * (0.22 + rng.Float64()*0.18)
 			p.ellipse(x, y, rx, rx*0.6, [3]color.Color{graniteSlab, graniteLight, graniteMid}[shade])
 			p.ellipse(x-rx*0.25, y-rx*0.25, rx*0.45, rx*0.22, graniteSlabLight)
 		}
 	case shoreCliff:
 		face([3]color.Color{graniteLight, graniteMid, graniteDark}[shade])
 		// Cracks down the cliff face.
-		n := int(math.Hypot(bx-ax, by-ay)/(depth*0.5)) + 1
+		n := int(math.Hypot(bx-ax, by-ay)/(full*0.5)) + 1
 		for i := range n {
 			t := (float64(i) + rng.Float64()) / float64(n)
 			x0, y0 := at(t, 0.1+rng.Float64()*0.2)
@@ -184,24 +207,24 @@ func shoreSide(p pen, rng *rand.Rand, k shoreKind, shade int, ax, ay, bx, by, de
 		}
 		p.poly(rimDark, ax, ay, bx, by, bx, by+depth*0.1, ax, ay+depth*0.1)
 		// Fallen rock at its foot.
-		m := int(math.Hypot(bx-ax, by-ay)/(depth*1.2)) + 1
+		m := int(math.Hypot(bx-ax, by-ay)/(full*1.2)) + 1
 		for i := range m {
 			x, y := at((float64(i)+rng.Float64())/float64(m), 1.0)
-			rx := depth * (0.15 + rng.Float64()*0.15)
+			rx := full * (0.12 + rng.Float64()*0.1)
 			p.ellipse(x, y, rx, rx*0.6, [3]color.Color{graniteSlab, graniteLight, graniteMid}[shade])
 		}
 	case shoreQuay:
 		face([3]color.Color{quaySideLight, quaySideMid, quaySideDark}[shade])
 		// Courses of dressed stone, staggered.
-		for row := range 3 {
-			f := float64(row+1) / 3.5
+		for row := range 2 {
+			f := float64(row+1) / 2.5
 			x0, y0 := at(0, f)
 			x1, y1 := at(1, f)
 			p.line(x0, y0, x1, y1, 0.8*res, quayJoint)
-			n := int(math.Hypot(bx-ax, by-ay)/(depth*0.8)) + 1
+			n := int(math.Hypot(bx-ax, by-ay)/(full*0.4)) + 1
 			for i := range n {
 				t := (float64(i) + 0.5*float64(row%2)) / float64(n)
-				xa, ya := at(t, f-1/3.5)
+				xa, ya := at(t, f-1/2.5)
 				xb, yb := at(t, f)
 				p.line(xa, ya, xb, yb, 0.8*res, quayJoint)
 			}

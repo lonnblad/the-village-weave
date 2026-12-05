@@ -566,7 +566,7 @@ func (tr *tileRenderer) render(t core.TileType, seed uint64, ctx tileCtx, res fl
 
 	// Soft shadow on the water, then the sides.
 	drawShadow(img, cx, cy, r, sy, depth, res)
-	drawShallows(img, ctx, cx, cy, r, sy, depth, res)
+	drawShallows(img, ctx, t, cx, cy, r, sy, depth, res)
 	drawSides(img, ctx, t, rand.New(rand.NewPCG(seed, 5)), cx, cy, r, sy, depth, res, style.sides)
 
 	// Ground, clipped to the top face: paint it on its own image, then keep
@@ -592,8 +592,8 @@ func (tr *tileRenderer) render(t core.TileType, seed uint64, ctx tileCtx, res fl
 	// seamGround).
 	rim := pen{dst: img, u: 1, sy: 1}
 	for d := range 6 {
-		if ctx.near[d] != 0 {
-			continue
+		if ctx.near[d] != 0 || shoreOf(t) == shoreBeach {
+			continue // a beach runs into the water with no edge
 		}
 		a, b := edgeCorners(d)
 		ax, ay := corner(cx, cy, r, sy, a)
