@@ -47,3 +47,14 @@ func TestOnlyACityGoesInAHarbour(t *testing.T) {
 		t.Errorf("a forest in the harbour: %v, want %v", err, ErrHarbour)
 	}
 }
+
+func TestNoMountainShutsAHarbour(t *testing.T) {
+	g, _, _, d := harbourGame()
+	g.store = Goods{ResGrain: 20, ResWood: 20, ResStone: 20, ResFlour: 20}
+	if err := g.CanPlay(d, Mountain); !errors.Is(err, ErrShutsHarbour) {
+		t.Errorf("a mountain shutting the harbour: %v, want %v", err, ErrShutsHarbour)
+	}
+	if err := g.CanPlay(d, Forest); err != nil {
+		t.Errorf("a forest with a canal: %v, want it allowed", err)
+	}
+}

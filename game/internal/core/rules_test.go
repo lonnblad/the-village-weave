@@ -64,6 +64,9 @@ func (w *world) steps(sc *godog.ScenarioContext) {
 	})
 	sc.Step(`^a tile at (\w+) needs a canal$`, func(n string) error { return w.check(n, "needs a canal", true, w.board.NeedsCanal) })
 	sc.Step(`^a tile at (\w+) needs no canal$`, func(n string) error { return w.check(n, "needs a canal", false, w.board.NeedsCanal) })
+	sc.Step(`^a mountain can't be placed at (\w+)$`, func(n string) error {
+		return w.check(n, "would shut the harbour", true, func(h Hex) bool { return w.board.BlocksHarbour(h, Mountain) })
+	})
 	sc.Step(`^only a city may be placed at (\w+)$`, func(n string) error { return w.check(n, "is harbour water", true, w.board.IsHarbourWater) })
 	sc.Step(`^(\w+) has a harbour at (\w+(?:(?:, | and )\w+)*)$`, w.hasHarbour)
 	sc.Step(`^(\w+) works no other land$`, func(n string) error { return w.works(n, "") })

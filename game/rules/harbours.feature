@@ -6,7 +6,8 @@ Feature: Harbour towns and canals
 
   Only a city may be built in a harbour's water. Land laid where it would
   shut a harbour off from the sea needs a canal through it (2 more stone),
-  which keeps the way open.
+  which keeps the way open. No canal can be cut through a mountain, so a
+  mountain can't go there at all.
 
   Scenario: A ring of four cities with the sea in its gaps can become a town centre
     Given the board:
@@ -80,3 +81,16 @@ Feature: Harbour towns and canals
     When c is upgraded
     And a forest is placed at a
     Then a tile at b needs no canal
+
+  Scenario: No canal can be cut through a mountain
+    Given the board:
+      """
+            C   C
+          C   Cc  .x
+        .a  .y  C
+          .b  .d
+      """
+    When c is upgraded
+    And a forest is placed at a
+    And a forest is placed at b
+    Then a mountain can't be placed at d

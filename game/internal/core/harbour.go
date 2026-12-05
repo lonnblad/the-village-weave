@@ -178,6 +178,11 @@ func (b *Board) IsHarbourWater(h Hex) bool {
 	return false
 }
 
+// BlocksHarbour reports whether a tile of type t may not go at the free
+// spot h because it would shut a harbour off from the sea: no canal can be
+// cut through a mountain.
+func (b *Board) BlocksHarbour(h Hex, t TileType) bool { return t == Mountain && b.NeedsCanal(h) }
+
 // NeedsCanal reports whether land laid at the free spot h would shut a
 // harbour off from the sea, so it needs a canal through it. A city filling
 // a harbour's own water only shrinks that harbour.

@@ -79,7 +79,7 @@ func NewBoard() *Board {
 func (b *Board) Place(h Hex, t TileType) {
 	if _, ok := b.tiles[h]; !ok {
 		b.order[h] = len(b.order)
-		if b.NeedsCanal(h) {
+		if t != Mountain && b.NeedsCanal(h) {
 			b.canals[h] = b.canalWay(h)
 		}
 	}

@@ -57,6 +57,7 @@ Checking it:
 - `Then c can become a town centre`, `Then c can't become a town centre`
 - `Then c is a town centre`, `Then c has a harbour at x and y`
 - `Then only a city may be placed at y`
-- `Then a tile at d needs a canal`, `Then a tile at d needs no canal`, `Then d has a canal`
+- `Then a tile at d needs a canal`, `Then a tile at d needs no canal`, `Then d has a canal`,
+  `Then a mountain can't be placed at d`
 
 New steps go in `game/internal/core/rules_test.go`.
