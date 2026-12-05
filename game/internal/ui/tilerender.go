@@ -106,6 +106,9 @@ type tileLinks struct {
 	// one homestead works, on one side of each edge only; wallNear when the
 	// neighbor builds one along the shared edge on its side.
 	wall, wallNear [6]bool
+	// canal[d] is true on a tile with a canal through it, for each edge the
+	// canal runs out to (towards water or another canal).
+	canal [6]bool
 	// shops[d] is true on a croft when the neighbor in direction d is a
 	// windmill or kiln it works: a path leads there from its yard.
 	shops [6]bool
@@ -135,6 +138,9 @@ func linksFor(b *core.Board, f boardFacts, h core.Hex) tileLinks {
 		l.near[d], _ = b.At(n)
 		l.wall[d] = f.walled(t, l.near[d], h, n, d)
 		l.wallNear[d] = f.walled(l.near[d], t, n, h, (d+3)%6)
+		if way, ok := b.Canal(h); ok && (d == way.In || d == way.Out) {
+			l.canal[d] = true
+		}
 		if _, shop := f.shops[n]; shop && f.worked[n] == h {
 			l.shops[d] = true
 		}
@@ -156,6 +162,7 @@ func (l tileLinks) rotated(k int) tileLinks {
 		out.same[e], out.townNear[e], out.near[e] = l.same[d], l.townNear[d], l.near[d]
 		out.wall[e], out.wallNear[e] = l.wall[d], l.wallNear[d]
 		out.shops[e] = l.shops[d]
+		out.canal[e] = l.canal[d]
 		out.way.Road[e], out.way.Path[e] = l.way.Road[d], l.way.Path[d]
 	}
 	out.home.Dir = (l.home.Dir + k) % 6
@@ -575,8 +582,9 @@ func (tr *tileRenderer) render(t core.TileType, seed uint64, ctx tileCtx, res fl
 	gp := pen{dst: ground, ox: cx, oy: cy, u: r, sy: sy, simple: simple}
 	style.ground(gp, rand.New(rand.NewPCG(seed, 1)), ctx)
 	seamGround(gp, rand.New(rand.NewPCG(seed, 3)), ctx, t)
-	wayGround(gp, rand.New(rand.NewPCG(seed, 4)), ctx, t)
 	shoreGround(gp, rand.New(rand.NewPCG(seed, 6)), ctx, t)
+	canalGround(gp, ctx)
+	wayGround(gp, rand.New(rand.NewPCG(seed, 4)), ctx, t) // over a canal: a bridge
 	top := ebiten.NewImage(w, h)
 	// The mask is a hair larger than the hex so neighboring tiles overlap
 	// and no water shows through the seam.

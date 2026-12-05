@@ -73,6 +73,9 @@ func (c tileCtx) homeExtra() (x, y, r float64, ok bool) {
 	}
 	nx, ny := c.homeDir()
 	x, y, r = -nx*0.24, -ny*0.24, 0.17
+	if c.onCanal(x, y, r) {
+		return 0, 0, 0, false
+	}
 	if c.hasRoad() {
 		if d, _, _ := c.roadDist(x, y); d < r+roadW {
 			return 0, 0, 0, false

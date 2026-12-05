@@ -85,6 +85,9 @@ func (c tileCtx) roadDist(x, y float64) (dist, nx, ny float64) {
 // onWay reports whether (x, y) is within margin of a main road's verge
 // or of a path where it crosses an edge.
 func (c tileCtx) onWay(x, y, margin float64) bool {
+	if c.onCanal(x, y, margin) {
+		return true
+	}
 	if c.hasRoad() {
 		if d, _, _ := c.roadDist(x, y); d < roadW/2+margin {
 			return true

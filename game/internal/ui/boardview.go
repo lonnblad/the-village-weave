@@ -458,7 +458,8 @@ func (v *boardView) Draw(screen *ebiten.Image) {
 	if v.preview != nil {
 		skip = v.previewAt
 	}
-	drawBoats(screen, l, v.open, skip, float64(v.lake.frame)/60)
+	drawHarbours(screen, l, v.game.Board(), float64(v.lake.frame)/60)
+	drawBoats(screen, l, v.open, skip, v.game.Board(), float64(v.lake.frame)/60)
 
 	// Free spots, shown while a card is chosen, and the middle of an empty
 	// board, so it is clear where to start.
@@ -557,6 +558,9 @@ func (v *boardView) Draw(screen *ebiten.Image) {
 			label = "Place " + t.String()
 			if t == core.City && v.game.FoundsSettlement(v.hovered) {
 				label = "Found a new hamlet"
+			}
+			if v.game.NeedsCanal(v.hovered) {
+				label += ", with a canal to keep the harbour open"
 			}
 			if c := v.game.PlayCost(v.hovered, t); !c.IsZero() {
 				detail = "Costs " + c.String()

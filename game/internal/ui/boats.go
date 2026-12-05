@@ -32,7 +32,8 @@ func spotHash(h core.Hex) uint32 {
 
 // drawBoats draws the boats on the free spots of layout l at time t
 // (seconds), leaving out skip (where a tile is being previewed).
-func drawBoats(dst *ebiten.Image, l hexLayout, spots []core.Hex, skip core.Hex, t float64) {
+// Harbour water has its own boats, moored (see drawHarbours).
+func drawBoats(dst *ebiten.Image, l hexLayout, spots []core.Hex, skip core.Hex, b *core.Board, t float64) {
 	if l.size < boatMinPx {
 		return
 	}
@@ -41,7 +42,7 @@ func drawBoats(dst *ebiten.Image, l hexLayout, spots []core.Hex, skip core.Hex, 
 	// placed stays ashore.
 	var cands []core.Hex
 	for _, h := range spots {
-		if spotHash(h)%boatEvery == 0 && h != skip {
+		if spotHash(h)%boatEvery == 0 && h != skip && !b.IsHarbourWater(h) {
 			cands = append(cands, h)
 		}
 	}

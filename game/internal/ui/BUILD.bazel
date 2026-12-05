@@ -11,6 +11,7 @@ go_library(
         "fonts.go",
         "gpu_linux.go",
         "hand.go",
+        "harbour.go",
         "hexlayout.go",
         "lake.go",
         "menu.go",
