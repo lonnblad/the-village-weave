@@ -74,7 +74,6 @@ func (tr *tileRenderer) renderMap(t core.TileType, seed uint64, ctx tileCtx, res
 		}
 	}
 
-	canalGround(ground, ctx, t)
 	for d, road := range ctx.way.Road {
 		if road {
 			ex, ey := edgeDir(d)
@@ -89,6 +88,7 @@ func (tr *tileRenderer) renderMap(t core.TileType, seed uint64, ctx tileCtx, res
 			ground.line(ax*0.9, ay*0.9, bx*0.9, by*0.9, 0.06, mapWall)
 		}
 	}
+	canalGround(ground, ctx, t) // the walls stop at it
 	top := ebiten.NewImage(w, h)
 	fillPath(top, hexTopPath(cx, cy, r+0.8*res, sy), color.White)
 	top.DrawImage(groundImg, &ebiten.DrawImageOptions{Blend: ebiten.BlendSourceIn})
@@ -144,6 +144,12 @@ func mapRim(img *ebiten.Image, cx, cy, r, sy, res float64, ctx tileCtx) {
 		a, b := edgeCorners(d)
 		ax, ay := corner(cx, cy, r, sy, a)
 		bx, by := corner(cx, cy, r, sy, b)
+		if ctx.canal[d] { // broken where the canal runs out
+			for _, s := range [][2]float64{{0, 0.5 - canalStoneW/2}, {0.5 + canalStoneW/2, 1}} {
+				rim.line(ax+(bx-ax)*s[0], ay+(by-ay)*s[0], ax+(bx-ax)*s[1], ay+(by-ay)*s[1], 2*res, rimDark)
+			}
+			continue
+		}
 		rim.line(ax, ay, bx, by, 2*res, rimDark)
 	}
 }
