@@ -10,11 +10,12 @@ import (
 // saveVersion is the version of the save format written by Game.Save.
 // Older saves are played by the rules of their time (see Game.rules) and
 // written back as they were: version 2 from before windmills and kilns
-// moved onto worked land, version 3 from before orders and quests.
-const saveVersion = 4
+// moved onto worked land, version 3 from before orders and quests, and
+// version 4 from before orders took in the store.
+const saveVersion = 5
 
 // saveVersions maps each version of the save format to its rules.
-var saveVersions = map[int]int{2: rulesHomeUpgrades, 3: rulesWorkedUpgrades, saveVersion: rulesQuests}
+var saveVersions = map[int]int{2: rulesHomeUpgrades, 3: rulesWorkedUpgrades, 4: rulesQuests, saveVersion: rulesStoreOrders}
 
 // savedGame is a game as written to a save file: its seed and every move,
 // so loading replays it exactly, plus the round and score to show without

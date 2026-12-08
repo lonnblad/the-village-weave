@@ -165,8 +165,10 @@ const (
 	// the croft itself, which stays.
 	rulesWorkedUpgrades = 2
 	// rulesQuests: orders and land quests come along (see quests.go).
-	rulesQuests  = 3
-	currentRules = rulesQuests
+	rulesQuests = 3
+	// rulesStoreOrders: an order's size also takes in what the store holds.
+	rulesStoreOrders = 4
+	currentRules     = rulesStoreOrders
 )
 
 // Action is one move in a game: a card played, or the end of a round.

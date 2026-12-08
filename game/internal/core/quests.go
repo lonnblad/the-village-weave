@@ -225,7 +225,10 @@ func (g *Game) newOrder() (Order, bool) {
 	}
 	s := e.Settlements[g.qrng.IntN(len(e.Settlements))]
 	want := made[g.qrng.IntN(len(made))]
-	n := max(3, min(12, 2*yield[want]+2))
+	n := orderSize(yield[want], g.store[want])
+	if g.rules < rulesStoreOrders {
+		n = max(3, min(12, 2*yield[want]+2)) // from the yield alone
+	}
 	pay := Resource(0)
 	first := true
 	for _, r := range Resources() {
@@ -240,6 +243,22 @@ func (g *Game) newOrder() (Order, bool) {
 		Points: 3 * n,
 		Due:    g.round + orderDue - 1,
 	}, true
+}
+
+// orderShare is how much of what the store holds of a resource an order
+// for it asks for, on top of what the land yields: enough that handing it
+// over is a real choice, however much has been saved up.
+const orderShare = 0.4
+
+// orderSize returns how much an order asks for of a resource the land
+// yields a round of, with stored in the store: two rounds of it and a
+// little more, and orderShare of the store; above ten, a round number.
+func orderSize(yield, stored int) int {
+	n := 2*yield + 2 + int(orderShare*float64(stored))
+	if n > 10 {
+		n = (n + 2) / 5 * 5
+	}
+	return max(3, n)
 }
 
 // newQuest makes up a land quest on a tile no other quest marks: a stand

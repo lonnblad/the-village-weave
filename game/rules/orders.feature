@@ -2,7 +2,9 @@ Feature: Orders
   Now and then a settlement sends an order: it asks for goods, to be
   delivered within a few rounds. An order is delivered from the store, when
   the player chooses, and pays points and goods in return: a trade, such as
-  charcoal for stone. An order that isn't delivered in time just lapses;
+  charcoal for stone. It asks for about two rounds of what the land
+  yields, and some of what the store holds, so that handing it over is a
+  real choice. An order that isn't delivered in time just lapses;
   another comes along later.
 
   There is one order at a time. The first comes at the end of round 2, and

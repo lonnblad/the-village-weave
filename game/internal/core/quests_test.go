@@ -139,3 +139,36 @@ func TestOldSavesHaveNoQuests(t *testing.T) {
 		t.Errorf("reloaded: order or quests under the old rules, or score %d, want %d", r.Score(), g.Score())
 	}
 }
+
+// An order asks for more of what the store holds plenty of.
+func TestOrdersGrowWithTheStore(t *testing.T) {
+	for _, c := range []struct{ yield, stored, want int }{
+		{0, 0, 3},
+		{2, 0, 6},
+		{4, 0, 10},
+		{6, 0, 15},
+		{4, 146, 70}, // 10 + 58, rounded
+	} {
+		if got := orderSize(c.yield, c.stored); got != c.want {
+			t.Errorf("yield %d, stored %d: an order for %d, want %d", c.yield, c.stored, got, c.want)
+		}
+	}
+}
+
+// Games saved before orders took in the store keep their old sizes, so
+// their deliveries replay.
+func TestOldOrdersComeFromTheYieldAlone(t *testing.T) {
+	g := NewSeeded(7)
+	g.setRules(rulesQuests)
+	g.store = g.store.Add(Goods{ResGrain: 200, ResWood: 200, ResStone: 200, ResFlour: 200, ResCharcoal: 200})
+	playRounds(t, g, firstOrder)
+	o, ok := g.Order()
+	if !ok {
+		t.Fatal("no order to test with")
+	}
+	for _, r := range Resources() {
+		if o.Want[r] > 12 {
+			t.Errorf("an order for %v under the old rules, want at most 12", o.Want)
+		}
+	}
+}
