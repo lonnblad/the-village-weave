@@ -172,3 +172,28 @@ func TestOldOrdersComeFromTheYieldAlone(t *testing.T) {
 		}
 	}
 }
+
+// A stand hemmed in on every side gets no quest to grow.
+func TestNoQuestForLandWithNoRoom(t *testing.T) {
+	g := NewSeeded(1)
+	m := Hex{}
+	g.board.Place(m, Mountain)
+	for _, n := range m.Neighbors() {
+		g.board.Place(n, Forest)
+	}
+	if r := g.room(m, Mountain); r != 0 {
+		t.Fatalf("the mountain has room for %d, want none", r)
+	}
+	if r := g.room(m.Neighbors()[0], Forest); r < standGrows {
+		t.Fatalf("the forest has room for %d, want at least %d", r, standGrows)
+	}
+	for range 50 {
+		q, ok := g.newQuest()
+		if !ok {
+			t.Fatal("no quest at all")
+		}
+		if q.At == m {
+			t.Fatal("a quest to grow the hemmed-in mountain")
+		}
+	}
+}

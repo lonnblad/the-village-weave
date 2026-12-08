@@ -12,6 +12,10 @@ Feature: Land quests
     from a village to a town (a town centre), and from a town to one more
     town centre
 
+  A quest only marks land with room to grow: a stand with at least two
+  free spots beside it where its kind of land may go, a settlement with a
+  free spot or a field or forest beside it to build over.
+
   There are up to two quests at a time. The first comes at the end of
   round 3, and a new one two rounds after one is finished or lapses. A
   quest whose land is built over by a city lapses with it.

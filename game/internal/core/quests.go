@@ -109,8 +109,8 @@ func (q Quest) lost(b *Board) bool {
 type questState struct {
 	order     *Order
 	quests    []Quest
-	nextOrder int // the round from whose end a new order may come
-	nextQuest int // and a new quest
+	nextOrder int     // the round from whose end a new order may come
+	nextQuest int     // and a new quest
 	finished  []Quest // the quests finished so far, in order
 }
 
@@ -245,6 +245,27 @@ func (g *Game) newOrder() (Order, bool) {
 	}, true
 }
 
+// room returns how many spots the tiles joined to h (all of type t) could
+// grow into: free spots beside them where a tile of type t may go, and for
+// a settlement also the fields and forests beside it a city could be
+// built over.
+func (g *Game) room(h Hex, t TileType) int {
+	spots := map[Hex]bool{}
+	for _, c := range g.board.Cluster(h) {
+		for _, n := range c.Neighbors() {
+			at, built := g.board.At(n)
+			switch {
+			case spots[n]:
+			case !built && g.CanPlace(n) && (t == City || !g.board.IsHarbourWater(n)) && !g.board.BlocksHarbour(n, t):
+				spots[n] = true
+			case built && t == City && (at == Grain || at == Forest):
+				spots[n] = true
+			}
+		}
+	}
+	return len(spots)
+}
+
 // orderShare is how much of what the store holds of a resource an order
 // for it asks for, on top of what the land yields: enough that handing it
 // over is a real choice, however much has been saved up.
@@ -262,7 +283,7 @@ func orderSize(yield, stored int) int {
 }
 
 // newQuest makes up a land quest on a tile no other quest marks: a stand
-// to grow, or a settlement.
+// to grow, or a settlement, with room for it to grow (see room).
 func (g *Game) newQuest() (Quest, bool) {
 	taken := map[Hex]bool{}
 	for _, q := range g.qs.quests {
@@ -279,9 +300,16 @@ func (g *Game) newQuest() (Quest, bool) {
 		for _, h := range g.board.Cluster(pt.Hex) {
 			seen[h] = true
 		}
+		need := standGrows // a stand needs room to grow by that much
 		if pt.Type == City {
+			need = 1 // a settlement, room to start growing
+		}
+		switch {
+		case g.rules >= rulesStoreOrders && g.room(pt.Hex, pt.Type) < need:
+			// Nowhere for it to grow.
+		case pt.Type == City:
 			cities = append(cities, pt.Hex)
-		} else {
+		default:
 			land = append(land, pt.Hex)
 		}
 	}
