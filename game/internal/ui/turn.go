@@ -37,7 +37,7 @@ func (v *boardView) overButtons() bool {
 	if c.In(endRoundButton()) || c.In(menuButton()) || c.In(turnButton(0)) || c.In(turnButton(1)) {
 		return true
 	}
-	return v.replay == nil && c.In(undoButton())
+	return v.overQuests() || v.replay == nil && c.In(undoButton())
 }
 
 // updateTurn turns the board on Q, E or a click on a turn button. It

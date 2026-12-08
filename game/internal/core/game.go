@@ -147,6 +147,10 @@ type Game struct {
 	seed  uint64 // where the card draws start, so the game can be replayed
 	rng   *rand.Rand
 	log   []Action // everything played so far, in order
+	// qs is the open order and land quests, offered from qrng: random
+	// numbers of their own, so the cards drawn don't depend on them.
+	qs   questState
+	qrng *rand.Rand
 	// rules is the version of the rules the game is played by: games saved
 	// before a rule changed keep the old one, so they still load.
 	rules int
@@ -160,15 +164,18 @@ const (
 	// rulesWorkedUpgrades: it is built on land the croft works, never on
 	// the croft itself, which stays.
 	rulesWorkedUpgrades = 2
-	currentRules        = rulesWorkedUpgrades
+	// rulesQuests: orders and land quests come along (see quests.go).
+	rulesQuests  = 3
+	currentRules = rulesQuests
 )
 
 // Action is one move in a game: a card played, or the end of a round.
 type Action struct {
 	End     bool       // the round was ended, discarding Discard
 	Discard []TileType // the cards discarded, when End
-	At      Hex        // where the card went, when not End
-	Tile    TileType   // the card played, when not End
+	Deliver bool       // the open order was delivered
+	At      Hex        // where the card went, otherwise
+	Tile    TileType   // the card played, otherwise
 }
 
 // New returns a fresh game on an empty board, drawing cards at random.
@@ -183,6 +190,8 @@ func NewSeeded(seed uint64) *Game {
 		round: 1,
 		seed:  seed,
 		rng:   rand.New(rand.NewPCG(seed, 0x9e3779b97f4a7c15)),
+		qs:    questState{nextOrder: firstOrder, nextQuest: firstQuest},
+		qrng:  rand.New(rand.NewPCG(seed, 0x51ed270b27a1f3c5)),
 		rules: currentRules,
 	}
 }
@@ -227,11 +236,14 @@ func (g *Game) Undo() error {
 // Actions returns everything played so far, in order.
 func (g *Game) Actions() []Action { return slices.Clone(g.log) }
 
-// Do plays a: a card (see Place) or the end of the round (see EndRound,
-// whose outcome it returns).
+// Do plays a: a card (see Place), a delivery (see Deliver) or the end of
+// the round (see EndRound, whose outcome it returns).
 func (g *Game) Do(a Action) (Economy, error) {
 	if a.End {
 		return g.EndRound(a.Discard...), nil
+	}
+	if a.Deliver {
+		return Economy{}, g.Deliver()
 	}
 	return Economy{}, g.Place(a.At, a.Tile)
 }
@@ -402,6 +414,9 @@ func (g *Game) Place(h Hex, t TileType) error {
 	g.play(g.board, h, t)
 	g.hand = slices.Delete(g.hand, i, i+1)
 	g.log = append(g.log, Action{At: h, Tile: t})
+	if g.rules >= rulesQuests {
+		g.checkQuests()
+	}
 	return nil
 }
 
@@ -457,6 +472,10 @@ func (g *Game) EndRound(discard ...TileType) Economy {
 	g.store = g.store.Add(e.Surplus).Sub(e.Drawn)
 	g.score += e.Points
 	g.round++
+	if g.rules >= rulesQuests {
+		g.lapse()
+		g.offer(g.round - 1)
+	}
 	var dropped []TileType
 	for _, t := range discard {
 		if i := slices.Index(g.hand, t); i >= 0 {

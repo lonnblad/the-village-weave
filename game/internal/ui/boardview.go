@@ -49,12 +49,17 @@ const (
 // up again. Hovering a tile tells what a settlement needs and gets, or
 // what a piece of land yields and to whom.
 type boardView struct {
-	fonts *fonts
-	game  *core.Game
-	tiles *tileRenderer
-	lake  *lake
-	hand  *handView
-	pause pauseMenu
+	// questHover is the row of the orders and quests panel the cursor is
+	// on, or -1; roundBottom is where the round panel ends, for the panel
+	// under it.
+	questHover  int
+	roundBottom float64
+	fonts       *fonts
+	game        *core.Game
+	tiles       *tileRenderer
+	lake        *lake
+	hand        *handView
+	pause       pauseMenu
 	// replay plays a saved game back, while it lasts (see replay.go).
 	replay *replay
 
@@ -95,7 +100,7 @@ type boardView struct {
 }
 
 func newBoardView(f *fonts, g *core.Game) *boardView {
-	return &boardView{
+	return &boardView{questHover: -1,
 		fonts: f,
 		game:  g,
 		tiles: newSteppedTileRenderer(hexSize),
@@ -175,10 +180,22 @@ func endRoundButton() image.Rectangle {
 
 func (v *boardView) endRound() {
 	discards := v.hand.discards()
+	before, hadOrder := v.game.Order()
+	quests := len(v.game.Quests())
 	e := v.game.EndRound(discards...)
 	v.hand.setCards(v.game.Hand())
 	v.changed()
-	v.say(roundMessage(v.game.Round()-1, e, len(discards)))
+	msg := roundMessage(v.game.Round()-1, e, len(discards))
+	switch after, ok := v.game.Order(); {
+	case ok && (!hadOrder || after != before):
+		msg += "  ·  a new order"
+	case hadOrder && !ok:
+		msg += "  ·  the order lapsed"
+	}
+	if len(v.game.Quests()) > quests {
+		msg += "  ·  a new quest"
+	}
+	v.say(msg)
 }
 
 // roundMessage tells how round n went.
@@ -321,6 +338,9 @@ func (v *boardView) update() (sceneID, error) {
 	if v.updateUndo() {
 		return stay, nil
 	}
+	if v.updateQuests() {
+		return stay, nil
+	}
 
 	v.hand.Update()
 	v.updateCamera()
@@ -348,11 +368,13 @@ func (v *boardView) update() (sceneID, error) {
 	}
 	if (v.hoverKind == hoverOpen || v.hoverKind == hoverUpgrade || v.hoverKind == hoverBuildOver) && selected {
 		if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) {
+			finished := len(v.game.QuestsFinished())
 			if err := v.game.Place(v.hovered, t); err != nil {
 				v.say(v.whyNot(v.hovered, t, err))
 			} else {
 				v.hand.played()
 				v.changed()
+				v.questNews(finished)
 				v.hoverKind = hoverTile
 				return stay, nil
 			}
@@ -534,6 +556,8 @@ func (v *boardView) Draw(screen *ebiten.Image) {
 		}
 	}
 
+	v.drawQuestMarks(screen, l, px)
+
 	// Tiles the chosen card can upgrade.
 	for _, h := range v.upgradable {
 		cx, cy := l.center(h)
@@ -620,6 +644,7 @@ func (v *boardView) Draw(screen *ebiten.Image) {
 		v.drawLabel(screen, v.toast, "", disp.w/2, disp.h-cardMargin-cardH-cardRaise-44)
 	}
 	v.drawRoundPanel(screen)
+	v.drawQuestPanel(screen)
 	if v.replay != nil {
 		v.drawReplay(screen)
 	} else {
@@ -676,6 +701,7 @@ func (v *boardView) drawRoundPanel(screen *ebiten.Image) {
 		w = max(w, measure(s, v.fonts.small)+28)
 	}
 	h := 86 + 26*float64(len(rows))
+	v.roundBottom = y + h
 	fillRect(screen, x, y, w, h, colorButton)
 	strokeRect(screen, x, y, w, h, 2, colorButtonEdge)
 	drawCentered(screen, fmt.Sprintf("Round %d", v.game.Round()), v.fonts.button, x+w/2, y+24, colorText)
