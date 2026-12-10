@@ -28,10 +28,11 @@ import (
 //	              on its rails, a spoil heap and the miner's cottage
 //	ironworks     a stone blast furnace glowing at its foot, with the
 //	              charcoal shed, a heap of ore and the founder's cottage
-//	farmstead     a croft grown into a gård: a two-storey house, a barn
-//	              and stacked firewood round the yard
-//	forestry      a forest croft grown into a skogsgård: the cottage and
-//	              barn, a log pile, planks drying and stacked firewood
+//	farmstead     a croft grown into a gård: a two-storey main house, a
+//	              long barn with its ramp and sheep in a fenced pasture
+//	forestry      a forest croft grown into a skogsgård: a timber house,
+//	              a woodshed stacked full, a horse at the timber sled
+//	              and logs waiting (see tile_grown.go)
 //	quarry        a stepped cut in the rock with a wooden derrick, stacked
 //	              blocks, the stonecutter's cottage and a tool shed
 
@@ -340,17 +341,15 @@ func homeProps(rng *rand.Rand, c tileCtx, own core.TileType, lift func(x, y floa
 		add(0.17, 0.1, func(q pen) { cottage(q, 0.22, 0.1, 0.15, redCottage, true) })
 		add(-0.2, -0.13, oreHeap)
 	case core.Farmstead:
-		add(-0.15, -0.07, func(q pen) { cottage(q, 0.3, 0.18, 0.18, redCottage, true) }) // two storeys
-		add(0.15, -0.05, lada)
-		add(0.03, 0.11, woodpile)
-		fr := r()
-		add(0.03, 0.13, func(q pen) { flowers(q, fr, flowerWhite, flowerYellow) })
+		add(-0.15, -0.07, manor)
+		add(0.16, -0.05, loge)
+		hr := r()
+		add(0.02, 0.13, func(q pen) { hage(q, hr) })
 	case core.Forestry:
-		add(-0.15, -0.07, func(q pen) { cottage(q, 0.28, 0.11, 0.18, redCottage, true) })
-		add(0.15, -0.05, lada)
-		add(-0.2, 0.1, logPile)
-		add(0.17, 0.11, plankStack)
-		add(0.02, 0.12, woodpile)
+		add(-0.15, -0.07, func(q pen) { cottage(q, 0.34, 0.14, 0.19, timberCottage, true) })
+		add(0.17, -0.05, vedbod)
+		add(-0.04, 0.13, func(q pen) { q.u *= 1.5; timberSled(q) })
+		add(0.27, 0.05, logPile)
 	case core.Quarry:
 		qr := r()
 		add(-0.11, -0.06, func(q pen) { quarryFace(q, qr) })
