@@ -177,7 +177,7 @@ func highlandObjects(p pen, rng *rand.Rand, c tileCtx) []prop {
 	// higher up.
 	for _, pt := range scatter(rng, 34, 0.86) {
 		x, y := pt[0], pt[1]
-		if c.homeClear(x, y, 0.04) || c.onWay(x, y, 0.06) {
+		if c.homeClear(x, y, 0.04) || c.onWay(x, y, 0.06) || c.digClear(x, y) {
 			continue
 		}
 		h := m.height(x, y)
@@ -194,6 +194,13 @@ func highlandObjects(p pen, rng *rand.Rand, c tileCtx) []prop {
 		}
 	}
 	props = append(props, homeProps(rng, c, core.Mountain, lift)...)
+	if c.dug > 0 {
+		// Stone cut on the side towards the mine that digs it.
+		x, y := c.digSpot()
+		qr := rand.New(rand.NewPCG(rng.Uint64(), 1))
+		face, blocks := lift(x-0.04, y-0.04), lift(x+0.06, y+0.07)
+		props = append(props, prop{y - 0.04, func() { quarryFace(face, qr) }}, prop{y + 0.07, func() { stoneBlocks(blocks) }})
+	}
 	return append(props, scree(p, c)...)
 }
 
@@ -283,4 +290,20 @@ func mix(a, b color.RGBA, t float64) color.RGBA {
 func scale(c color.RGBA, f float64) color.RGBA {
 	s := func(x uint8) uint8 { return uint8(math.Min(255, float64(x)*f)) }
 	return color.RGBA{s(c.R), s(c.G), s(c.B), 0xff}
+}
+
+// digSpot is where a mine cuts stone on a mountain it works: part way
+// towards the mine.
+func (c tileCtx) digSpot() (x, y float64) {
+	ex, ey := edgeDir(c.dug - 1)
+	return ex * 0.42, ey * 0.42
+}
+
+// digClear reports whether (x, y) is kept clear for the stone cut there.
+func (c tileCtx) digClear(x, y float64) bool {
+	if c.dug == 0 {
+		return false
+	}
+	dx, dy := c.digSpot()
+	return math.Hypot(x-dx, y-dy) < 0.2
 }

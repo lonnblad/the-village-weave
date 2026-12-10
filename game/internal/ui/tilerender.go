@@ -120,6 +120,9 @@ type tileLinks struct {
 	// water gate spans the canal where it leaves a harbour in direction d.
 	rampart   core.Rampart
 	waterGate [6]core.Rampart
+	// dug is 1 + the direction of the mine that digs stone on this
+	// mountain, or 0.
+	dug int
 }
 
 // boardFacts is what the tiles need to know about the whole board, worked
@@ -159,6 +162,13 @@ func linksFor(b *core.Board, f boardFacts, h core.Hex) tileLinks {
 	if t == core.City {
 		l.rampart = b.RampartAt(h)
 	}
+	if by, ok := f.worked[h]; ok && by != h && t == core.Mountain {
+		for d, n := range h.Neighbors() {
+			if n == by {
+				l.dug = d + 1
+			}
+		}
+	}
 	nb := h.Neighbors()
 	for d := range 6 {
 		if !l.canal[d] || l.near[d] != 0 || !b.IsHarbourWater(nb[d]) {
@@ -190,6 +200,9 @@ func (l tileLinks) rotated(k int) tileLinks {
 		out.way.Road[e], out.way.Path[e] = l.way.Road[d], l.way.Path[d]
 	}
 	out.home.Dir = (l.home.Dir + k) % 6
+	if l.dug > 0 {
+		out.dug = (l.dug-1+k)%6 + 1
+	}
 	return out
 }
 

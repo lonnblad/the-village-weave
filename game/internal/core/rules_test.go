@@ -55,28 +55,17 @@ type world struct {
 
 func (w *world) steps(sc *godog.ScenarioContext) {
 	sc.Step(`^the old rules, where the croft's own tile is upgraded$`, func() { w.board.homeUpgrades = true })
-	sc.Step(`^the old rules, before the ladder$`, func() {
-		w.rules = rulesStoreOrders
-		w.board.oldPoints = true
-		w.board.noPlanks = true
-		w.board.noIron = true
-		w.board.noWalls = true
-	})
-	sc.Step(`^the old rules, before sawmills$`, func() {
-		w.rules = rulesLadder
-		w.board.noPlanks = true
-		w.board.noIron = true
-		w.board.noWalls = true
-	})
-	sc.Step(`^the old rules, before iron$`, func() {
-		w.rules = rulesSawmill
-		w.board.noIron = true
-		w.board.noWalls = true
-	})
-	sc.Step(`^the old rules, before walls$`, func() {
-		w.rules = rulesIron
-		w.board.noWalls = true
-	})
+	old := func(rules int) func() {
+		return func() {
+			w.rules = rules
+			w.board.setRules(rules)
+		}
+	}
+	sc.Step(`^the old rules, before the ladder$`, old(rulesStoreOrders))
+	sc.Step(`^the old rules, before sawmills$`, old(rulesLadder))
+	sc.Step(`^the old rules, before iron$`, old(rulesSawmill))
+	sc.Step(`^the old rules, before walls$`, old(rulesIron))
+	sc.Step(`^the old rules, before mines worked more land$`, old(rulesWalls))
 	sc.Step(`^the settlement at (\w+) has (a palisade|a stone wall|no wall)$`, func(at, want string) error {
 		h, err := w.hex(at)
 		if err != nil {

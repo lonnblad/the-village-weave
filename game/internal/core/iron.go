@@ -24,6 +24,9 @@ const (
 // works besides its own.
 const GrownHelpers = 2 * HelpersPerHomestead
 
+// MineHelpers is how many more mountains a mine works besides its own.
+const MineHelpers = 1
+
 // ErrNotQuarry is returned for a mine anywhere but on a quarry.
 var ErrNotQuarry = errors.New("only a quarry can become a mine")
 
@@ -144,6 +147,9 @@ func (b *Board) IsIronworks(h Hex) bool { return b.ironworks[h] }
 func (b *Board) helpersOf(c Hex) int {
 	if b.grown[c] {
 		return GrownHelpers
+	}
+	if b.tiles[c] == Mountain {
+		return MineHelpers
 	}
 	return HelpersPerHomestead
 }
