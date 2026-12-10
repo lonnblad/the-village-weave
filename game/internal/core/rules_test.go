@@ -23,6 +23,13 @@ func TestRules(t *testing.T) {
 				return ctx, nil
 			})
 			w.steps(sc)
+			// Whatever a scenario does, the board keeps to its rules.
+			sc.StepContext().After(func(ctx context.Context, _ *godog.Step, _ godog.StepResultStatus, err error) (context.Context, error) {
+				if err == nil {
+					err = w.board.Check()
+				}
+				return ctx, err
+			})
 		},
 		Options: &godog.Options{
 			Format:   "pretty",
