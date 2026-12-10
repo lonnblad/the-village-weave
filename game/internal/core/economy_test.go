@@ -55,10 +55,10 @@ func TestEqualDistanceSplitsTheYield(t *testing.T) {
 }
 
 func TestNeedsGrowWithEveryHouse(t *testing.T) {
-	if got, want := needs(6, 0, true), (Goods{ResGrain: 6, ResWood: 6, ResStone: 6}); got != want {
+	if got, want := needs(6, 0, RankVillage, true, true), (Goods{ResGrain: 6, ResWood: 6, ResStone: 6}); got != want {
 		t.Errorf("a village of 6 needs %v, want %v", got, want)
 	}
-	if got, want := needs(10, 2, true), (Goods{ResGrain: 10, ResWood: 10, ResStone: 10, ResFlour: 2, ResCharcoal: 2, ResPlanks: 2}); got != want {
+	if got, want := needs(10, 2, RankTown, true, true), (Goods{ResGrain: 10, ResWood: 10, ResStone: 10, ResFlour: 2, ResCharcoal: 2, ResPlanks: 2}); got != want {
 		t.Errorf("a town of 10 with 2 centres needs %v, want %v", got, want)
 	}
 }

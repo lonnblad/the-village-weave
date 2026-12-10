@@ -150,3 +150,16 @@ func sawmillNote() string {
 }
 
 func lower(s string) string { return strings.ToLower(s) }
+
+// upgradeNote says what an upgrade of the iron chain does, after its cost.
+func upgradeNote(g *core.Game, h core.Hex, t core.TileType) string {
+	switch g.UpgradeNameAt(h, t) {
+	case "Mine":
+		return "  ·  digs 2 ore a round instead of stone"
+	case "Ironworks":
+		return fmt.Sprintf("  ·  smelts up to %d ore a round with as much charcoal into iron", core.SmeltPerIronworks)
+	case "Farmstead", "Forestry":
+		return fmt.Sprintf("  ·  works up to %d more tiles instead of %d", core.GrownHelpers, core.HelpersPerHomestead)
+	}
+	return ""
+}

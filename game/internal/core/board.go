@@ -36,6 +36,11 @@ type Board struct {
 	noPlanks bool
 	// sawmills are the forests upgraded to sawmills rather than kilns.
 	sawmills map[Hex]bool
+	// noIron is set for games from before iron (see iron.go).
+	noIron bool
+	// ironworks are the kilns upgraded to ironworks, grown the crofts grown
+	// into farmsteads and forestries.
+	ironworks, grown map[Hex]bool
 	// canals are the tiles with a canal through them, laid where land
 	// would have shut a harbour off from the sea (see harbour.go).
 	canals map[Hex]CanalWay
@@ -70,15 +75,17 @@ func (b *Board) cached() *boardCache {
 // NewBoard returns an empty board.
 func NewBoard() *Board {
 	return &Board{
-		tiles:    make(map[Hex]TileType),
-		order:    make(map[Hex]int),
-		since:    make(map[Hex]int),
-		work:     make(map[Hex]Hex),
-		upgraded: make(map[Hex]bool),
-		sawmills: make(map[Hex]bool),
-		canals:   make(map[Hex]CanalWay),
-		roads:    make(map[Hex]Way),
-		linked:   make(map[Hex]bool),
+		tiles:     make(map[Hex]TileType),
+		order:     make(map[Hex]int),
+		since:     make(map[Hex]int),
+		work:      make(map[Hex]Hex),
+		upgraded:  make(map[Hex]bool),
+		sawmills:  make(map[Hex]bool),
+		ironworks: make(map[Hex]bool),
+		grown:     make(map[Hex]bool),
+		canals:    make(map[Hex]CanalWay),
+		roads:     make(map[Hex]Way),
+		linked:    make(map[Hex]bool),
 	}
 }
 
@@ -112,6 +119,9 @@ func (b *Board) BuildOver(h Hex, t TileType) {
 		return
 	}
 	delete(b.upgraded, h)
+	delete(b.sawmills, h)
+	delete(b.ironworks, h)
+	delete(b.grown, h)
 	b.Place(h, t)
 }
 
@@ -224,6 +234,9 @@ func (b *Board) Clone() *Board {
 		oldPoints:    b.oldPoints,
 		noPlanks:     b.noPlanks,
 		sawmills:     maps.Clone(b.sawmills),
+		noIron:       b.noIron,
+		ironworks:    maps.Clone(b.ironworks),
+		grown:        maps.Clone(b.grown),
 		roads:        maps.Clone(b.roads),
 		linked:       maps.Clone(b.linked),
 	}

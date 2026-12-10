@@ -61,5 +61,6 @@ func (g *Game) PreviewSawmill(h Hex) (Economy, Goods) {
 	b.BuildSawmill(h)
 	e := b.Economy()
 	e.FeedFrom(store)
+	b.runWorks(&e, store)
 	return e, store
 }

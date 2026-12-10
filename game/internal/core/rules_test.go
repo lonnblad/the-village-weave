@@ -51,10 +51,16 @@ func (w *world) steps(sc *godog.ScenarioContext) {
 		w.rules = rulesStoreOrders
 		w.board.oldPoints = true
 		w.board.noPlanks = true
+		w.board.noIron = true
 	})
 	sc.Step(`^the old rules, before sawmills$`, func() {
 		w.rules = rulesLadder
 		w.board.noPlanks = true
+		w.board.noIron = true
+	})
+	sc.Step(`^the old rules, before iron$`, func() {
+		w.rules = rulesSawmill
+		w.board.noIron = true
 	})
 	sc.Step(`^the board:$`, w.setUp)
 	sc.Step(`^a city is built over (\w+)$`, func(n string) error { return w.do(n, func(h Hex) { w.board.BuildOver(h, City) }) })
@@ -63,9 +69,9 @@ func (w *world) steps(sc *godog.ScenarioContext) {
 	})
 	sc.Step(`^(\w+) is upgraded$`, func(n string) error { return w.do(n, w.board.Upgrade) })
 
-	sc.Step(`^(\w+) is a (croft|quarry|windmill|charcoal kiln|sawmill)$`, w.isHomestead)
+	sc.Step(`^(\w+) is an? (croft|quarry|windmill|charcoal kiln|sawmill|mine|farmstead|forestry)$`, w.isHomestead)
 	sc.Step(`^(\w+) is not a homestead$`, w.isNoHomestead)
-	sc.Step(`^(\w+) is a (windmill|charcoal kiln|sawmill) worked by (\w+)$`, w.isWorkshop)
+	sc.Step(`^(\w+) is an? (windmill|charcoal kiln|sawmill|ironworks) worked by (\w+)$`, w.isWorkshop)
 	sc.Step(`^(\w+) works (\w+(?:(?:, | and )\w+)*)$`, w.works)
 	sc.Step(`^(\w+) can become a town centre$`, func(n string) error { return w.check(n, "can become a town centre", true, w.board.CanBeCentre) })
 	sc.Step(`^(\w+) can't become a town centre$`, func(n string) error { return w.check(n, "can become a town centre", false, w.board.CanBeCentre) })
@@ -84,6 +90,7 @@ func (w *world) steps(sc *godog.ScenarioContext) {
 	w.questSteps(sc)
 	w.ladderSteps(sc)
 	w.sawmillSteps(sc)
+	w.ironSteps(sc)
 	sc.Step(`^(\w+) works no other land$`, func(n string) error { return w.works(n, "") })
 }
 
@@ -202,7 +209,8 @@ func (w *world) nameOf(h Hex) string {
 	return fmt.Sprintf("(%d,%d)", h.Q, h.R)
 }
 
-var tradesNamed = map[string]Trade{"croft": Croft, "quarry": Quarry, "windmill": Windmill, "charcoal kiln": CharcoalKiln, "sawmill": Sawmill}
+var tradesNamed = map[string]Trade{"croft": Croft, "quarry": Quarry, "windmill": Windmill, "charcoal kiln": CharcoalKiln, "sawmill": Sawmill,
+	"mine": Mine, "ironworks": Ironworks, "farmstead": Farmstead, "forestry": Forestry}
 
 func (w *world) isHomestead(name, trade string) error {
 	h, err := w.hex(name)
@@ -590,4 +598,91 @@ func (w *world) sawmillSteps(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
+}
+
+var cardsNamed = map[string]TileType{"field": Grain, "forest": Forest, "mountain": Mountain, "city": City}
+
+// ironSteps are the steps about the iron chain, and cards played on tiles
+// of their own kind.
+func (w *world) ironSteps(sc *godog.ScenarioContext) {
+	sc.Step(`^an? (field|forest|mountain|city) card is played on (\w+)$`, func(card, at string) error {
+		h, err := w.hex(at)
+		if err != nil {
+			return err
+		}
+		g := w.playing()
+		g.play(g.board, h, cardsNamed[card])
+		g.checkBoard()
+		return nil
+	})
+	sc.Step(`^an? (field|forest|mountain|city) card (can|can't) be played on (\w+)$`, func(card, can, at string) error {
+		h, err := w.hex(at)
+		if err != nil {
+			return err
+		}
+		g := w.playing()
+		store := g.store
+		for _, r := range Resources() {
+			g.store[r] = 100 // what it costs is not the question here
+		}
+		err = g.CanPlay(h, cardsNamed[card])
+		g.store = store
+		switch {
+		case can == "can" && err != nil:
+			return fmt.Errorf("a %s card can't be played on %s: %v", card, at, err)
+		case can == "can't" && err == nil:
+			return fmt.Errorf("a %s card can be played on %s", card, at)
+		}
+		return nil
+	})
+	sc.Step(`^the round turns (.+) into (.+)$`, func(in, out string) error {
+		want := goodsNamed(out).Sub(goodsNamed(in))
+		if got := w.playing().Economy().Made; got != want {
+			return fmt.Errorf("the round makes %v (signed), not %v", signedString(got), signedString(want))
+		}
+		return nil
+	})
+	sc.Step(`^(\w+) and (\w+) are town centres$`, func(a, b string) error {
+		for _, n := range []string{a, b} {
+			h, err := w.hex(n)
+			if err != nil {
+				return err
+			}
+			if !w.board.CanBeCentre(h) {
+				return fmt.Errorf("%s can't become a town centre", n)
+			}
+			w.board.Upgrade(h)
+		}
+		w.playing().notePaid()
+		return nil
+	})
+	sc.Step(`^a town of (\d+) centres at (\w+)$`, func(n int, name string) {
+		var centres []Hex
+		for i := range n {
+			centres = append(centres, Hex{Q: i})
+		}
+		for _, c := range centres {
+			nb := c.Neighbors()
+			for _, h := range append(nb[:], c) {
+				if _, ok := w.board.At(h); !ok {
+					w.board.Place(h, City)
+				}
+			}
+		}
+		for _, c := range centres {
+			w.board.Upgrade(c)
+		}
+		w.at[name] = centres[0]
+		w.playing().notePaid()
+	})
+}
+
+func signedString(g Goods) string {
+	var parts []string
+	for _, r := range Resources() {
+		if g[r] != 0 {
+			parts = append(parts, fmt.Sprintf("%+d %s", g[r], r))
+		}
+	}
+	return strings.Join(parts, " · ")
 }
