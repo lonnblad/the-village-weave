@@ -73,18 +73,11 @@ type Town struct {
 	Sites map[Hex]TownSite
 }
 
+// Rank is how far the town has grown (see ladder.go).
+func (t Town) Rank() Rank { return townRank(len(t.Centres)) }
+
 // Title names how far the town has grown.
-func (t Town) Title() string {
-	switch n := len(t.Centres); {
-	case n >= 7:
-		return "Large town"
-	case n >= 4:
-		return "City"
-	case n >= 2:
-		return "Town"
-	}
-	return "Market town"
-}
+func (t Town) Title() string { return t.Rank().String() }
 
 // Towns returns the board's towns, each with its landmarks placed. They
 // are shared: don't change them.
@@ -255,22 +248,23 @@ func (b *Board) Cluster(h Hex) []Hex {
 
 // Settlement describes a group of joined city tiles.
 type Settlement struct {
-	Level   string // Hamlet, Village, Market town, Town, City or Large town
+	Rank    Rank
+	Level   string // its rank's name: Hamlet, Village, Market town, Town, City or Royal city
 	Tiles   int    // city tiles in the group
 	Centres int    // town centres among them
 }
 
 // SettlementAt describes the settlement that the city tile at h is part of.
-// One or two city tiles make a hamlet, three or more a village; once a
-// tile in it is ringed by cities, it is a town, named by its largest town.
+// One or two city tiles make a hamlet, three or more a village; once it has
+// a town centre, its largest town sets its rank (see ladder.go).
 func (b *Board) SettlementAt(h Hex) (Settlement, bool) {
 	if t, ok := b.tiles[h]; !ok || t != City {
 		return Settlement{}, false
 	}
 	tiles := b.Cluster(h)
-	s := Settlement{Level: "Village", Tiles: len(tiles)}
+	s := Settlement{Rank: RankVillage, Tiles: len(tiles)}
 	if len(tiles) <= 2 {
-		s.Level = "Hamlet"
+		s.Rank = RankHamlet
 	}
 	in := map[Hex]bool{}
 	for _, x := range tiles {
@@ -284,8 +278,9 @@ func (b *Board) SettlementAt(h Hex) (Settlement, bool) {
 		s.Centres += len(town.Centres)
 		if len(town.Centres) > largest {
 			largest = len(town.Centres)
-			s.Level = town.Title()
+			s.Rank = town.Rank()
 		}
 	}
+	s.Level = s.Rank.String()
 	return s, true
 }

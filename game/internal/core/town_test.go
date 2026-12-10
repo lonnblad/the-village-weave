@@ -110,7 +110,7 @@ func TestLargeTownBuildsAnotherChurchFarAway(t *testing.T) {
 	}
 	grow(b, centres...)
 	town := onlyTown(t, b)
-	if len(town.Centres) != 7 || town.Title() != "Large town" {
+	if len(town.Centres) != 7 || town.Title() != "Royal city" {
 		t.Fatalf("centres = %d, title = %q", len(town.Centres), town.Title())
 	}
 	var churches []Hex

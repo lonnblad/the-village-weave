@@ -309,18 +309,26 @@ func needs(tiles, centres int) Goods {
 	return g
 }
 
-// levelPoints is what each city tile of a fed settlement scores per round:
-// one, and one more for every town centre in it, so every centre is worth
-// building.
-func levelPoints(centres int) int { return 1 + centres }
+// TilePoints is what each city tile of the settlement s scores a round
+// when it is fed: its rank's points, and one more for every town centre in
+// it, so every centre is worth building. (Before the ladder, every rank
+// scored one.)
+func (b *Board) TilePoints(s Settlement) int {
+	if b.oldPoints {
+		return 1 + s.Centres
+	}
+	return s.Rank.Points() + s.Centres
+}
 
 // SettlementEconomy is how one settlement fared in a round.
 type SettlementEconomy struct {
 	Settlement
 	Tiles []Hex // its city tiles
 	Need  Goods // what it needs
-	Got   Goods // what it had to use: its own yield and what it was sent
-	Fed   bool  // whether every need was met
+	// TilePoints is what each of its tiles scores when it is fed.
+	TilePoints int
+	Got        Goods // what it had to use: its own yield and what it was sent
+	Fed        bool  // whether every need was met
 	// FromStore is what it took from the store to make up what it lacked.
 	FromStore Goods
 	// Points is what it scores this round: nothing unless it is fed.
@@ -408,6 +416,7 @@ func (b *Board) economy() Economy {
 			group[h] = i
 		}
 		e.Settlements[i].Need = needs(len(s.Tiles), s.Centres)
+		e.Settlements[i].TilePoints = b.TilePoints(s.Settlement)
 	}
 
 	// Each land tile's yield goes to the closest settlements.
@@ -495,7 +504,7 @@ func (b *Board) economy() Economy {
 
 func (e *Economy) feed(s *SettlementEconomy) {
 	s.Fed = true
-	s.Points = len(s.Tiles) * levelPoints(s.Centres)
+	s.Points = len(s.Tiles) * s.TilePoints
 	e.Points += s.Points
 }
 

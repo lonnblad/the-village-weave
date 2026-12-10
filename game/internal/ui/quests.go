@@ -139,14 +139,31 @@ func (v *boardView) updateQuests() bool {
 	return true
 }
 
-// questNews tells what changed in the quests since before: one finished
-// on the board.
-func (v *boardView) questNews(finishedBefore int) {
+// questNews tells what the last card paid for: ranks climbed and a quest
+// finished, since there were finishedBefore quests done and climbedBefore
+// climbs.
+func (v *boardView) questNews(finishedBefore, climbedBefore int) {
+	var news []string
+	for _, c := range v.game.Climbs()[climbedBefore:] {
+		news = append(news, fmt.Sprintf("Now a %s: +%d points  ·  +%s", strings.ToLower(c.Rank.String()), c.Points, c.Pays))
+	}
 	done := v.game.QuestsFinished()
 	if len(done) > finishedBefore {
 		q := done[len(done)-1]
-		v.say(fmt.Sprintf("Quest done: +%d points  ·  +%s", q.Points, q.Pays))
+		news = append(news, fmt.Sprintf("Quest done: +%d points  ·  +%s", q.Points, q.Pays))
 	}
+	if len(news) > 0 {
+		v.say(strings.Join(news, "   —   "))
+	}
+}
+
+// withClimbs adds to detail, on a line of its own, the ranks a card would
+// pay for.
+func withClimbs(detail string, climbs []core.Climb) string {
+	for _, c := range climbs {
+		detail += fmt.Sprintf("\nMakes it a %s: +%d points  ·  +%s", strings.ToLower(c.Rank.String()), c.Points, c.Pays)
+	}
+	return detail
 }
 
 // drawQuestMarks marks each tile an order or quest is about with a small

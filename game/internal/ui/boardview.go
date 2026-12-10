@@ -85,9 +85,11 @@ type boardView struct {
 	// The board with the selected card placed at the hovered free spot.
 	preview    *core.Board
 	previewSet bool // preview, previewAt and previewFor are up to date
-	previewAt  core.Hex
-	previewFor core.TileType
-	playErr    error // why the selected card can't go at the hovered spot
+	// previewClimbs are the ranks the previewed card would pay for.
+	previewClimbs []core.Climb
+	previewAt     core.Hex
+	previewFor    core.TileType
+	playErr       error // why the selected card can't go at the hovered spot
 	// What placing it would lead to, when it can go there.
 	previewEcon  *core.Economy
 	previewStore core.Goods
@@ -368,13 +370,13 @@ func (v *boardView) update() (sceneID, error) {
 	}
 	if (v.hoverKind == hoverOpen || v.hoverKind == hoverUpgrade || v.hoverKind == hoverBuildOver) && selected {
 		if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) {
-			finished := len(v.game.QuestsFinished())
+			finished, climbed := len(v.game.QuestsFinished()), len(v.game.Climbs())
 			if err := v.game.Place(v.hovered, t); err != nil {
 				v.say(v.whyNot(v.hovered, t, err))
 			} else {
 				v.hand.played()
 				v.changed()
-				v.questNews(finished)
+				v.questNews(finished, climbed)
 				v.hoverKind = hoverTile
 				return stay, nil
 			}
@@ -382,6 +384,10 @@ func (v *boardView) update() (sceneID, error) {
 		if v.previewAt != v.hovered || v.previewFor != t || !v.previewSet {
 			v.previewAt, v.previewFor, v.previewSet = v.hovered, t, true
 			v.playErr = v.game.CanPlay(v.hovered, t)
+			v.previewClimbs = nil
+			if v.playErr == nil {
+				v.previewClimbs = v.game.ClimbsIf(v.hovered, t)
+			}
 			v.preview, v.previewEcon = nil, nil
 			// Show the change only if the card can make it: it may just
 			// lack the goods, or a settlement may need feeding first, but
@@ -597,6 +603,7 @@ func (v *boardView) Draw(screen *ebiten.Image) {
 			if c := v.game.PlayCost(v.hovered, t); !c.IsZero() {
 				detail = "Costs " + c.String()
 			}
+			detail = withClimbs(detail, v.previewClimbs)
 			if v.playErr != nil {
 				label, detail = "Can't place "+t.String()+" here", v.whyNot(v.hovered, t, v.playErr)
 			}
@@ -614,7 +621,7 @@ func (v *boardView) Draw(screen *ebiten.Image) {
 		if !(t != core.City && outlineHomesteads(screen, l, b, v.hovered, px)) {
 			strokePath(screen, hexTopPath(cx, cy, l.size-2*px, tileSquash), float32(4*px), colorHighlight)
 		}
-		label, detail = "Upgrade to "+strings.ToLower(core.UpgradeName(t)), "Costs "+core.UpgradeCost(t).String()
+		label, detail = "Upgrade to "+strings.ToLower(core.UpgradeName(t)), withClimbs("Costs "+core.UpgradeCost(t).String(), v.previewClimbs)
 		if v.playErr != nil {
 			label, detail = "Can't upgrade to "+strings.ToLower(core.UpgradeName(t))+" here", v.whyNot(v.hovered, t, v.playErr)
 		}
@@ -627,6 +634,7 @@ func (v *boardView) Draw(screen *ebiten.Image) {
 		if home, ok := workAt(v.game.Board(), v.hovered); ok {
 			detail += "  ·  the " + strings.ToLower(home.Trade.String()) + " here goes"
 		}
+		detail = withClimbs(detail, v.previewClimbs)
 		if v.playErr != nil {
 			label, detail = "Can't build over this "+land, v.whyNot(v.hovered, core.City, v.playErr)
 		}
@@ -810,6 +818,17 @@ func (v *boardView) groupLabel(b *core.Board, h core.Hex, group []core.Hex) (lab
 		default:
 			detail += "  —  hungry: lacks " + s.Lacks().String()
 		}
+		label += "  ·  " + plural(s.TilePoints, "point") + " a tile"
+		if next, ok := s.Rank.Next(); ok {
+			detail += "\nNext: " + strings.ToLower(next.String()) + ", with " + next.Reach()
+			if needs := next.NewNeeds(); len(needs) > 0 {
+				var names []string
+				for _, r := range needs {
+					names = append(names, r.String())
+				}
+				detail += ", which also needs " + strings.Join(names, " and ")
+			}
+		}
 		return label, detail
 	}
 	t, _ := b.At(h)
@@ -857,16 +876,24 @@ func plural(n int, what string) string {
 // drawLabel draws text on a small parchment plate, with a line of detail
 // under it if there is one, in design units.
 func (v *boardView) drawLabel(dst *ebiten.Image, s, detail string, x, y float64) {
-	w := max(measure(s, v.fonts.button), measure(detail, v.fonts.small)) + 40
-	h := 44.0
+	var lines []string
 	if detail != "" {
-		h = 72
+		lines = strings.Split(detail, "\n")
+	}
+	w := measure(s, v.fonts.button)
+	for _, line := range lines {
+		w = max(w, measure(line, v.fonts.small))
+	}
+	w += 40
+	h := 44.0
+	if len(lines) > 0 {
+		h = 44 + 28 + 24*float64(len(lines)-1)
 	}
 	fillRect(dst, x-w/2, y-22, w, h, colorButton)
 	strokeRect(dst, x-w/2, y-22, w, h, 2, colorButtonEdge)
 	drawCentered(dst, s, v.fonts.button, x, y, colorText)
-	if detail != "" {
-		drawCentered(dst, detail, v.fonts.small, x, y+30, colorTextMuted)
+	for i, line := range lines {
+		drawCentered(dst, line, v.fonts.small, x, y+30+24*float64(i), colorTextMuted)
 	}
 }
 
