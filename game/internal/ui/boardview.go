@@ -830,6 +830,9 @@ func (v *boardView) groupLabel(b *core.Board, h core.Hex, group []core.Hex) (lab
 		default:
 			detail += "  —  hungry: lacks " + s.Lacks().String()
 		}
+		if w := b.RankRampart(s.Rank); w != core.NoRampart {
+			label += "  ·  " + w.String()
+		}
 		label += "  ·  " + plural(s.TilePoints, "point") + " a tile"
 		if next, ok := s.Rank.Next(); ok {
 			detail += "\nNext: " + strings.ToLower(next.String()) + ", with " + next.Reach()
@@ -839,6 +842,9 @@ func (v *boardView) groupLabel(b *core.Board, h core.Hex, group []core.Hex) (lab
 					names = append(names, r.String())
 				}
 				detail += ", which also needs " + strings.Join(names, " and ")
+			}
+			if w := b.RankRampart(next); w != b.RankRampart(s.Rank) {
+				detail += fmt.Sprintf(", and a %s kept up with %s", w, w.Upkeep())
 			}
 		}
 		return label, detail

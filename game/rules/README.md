@@ -44,6 +44,7 @@ Setting up:
 - `Given the old rules, before the ladder` (before the board)
 - `Given the old rules, before sawmills` (before the board)
 - `Given the old rules, before iron` (before the board)
+- `Given the old rules, before walls` (before the board)
 
 Changing the board:
 
@@ -88,5 +89,8 @@ counts as paid for):
 - `Then the settlement at c is a village` (also `a hamlet`, `a market town`, `a town`, `a city`, `a royal city`)
 - `Then each tile of the settlement at c scores 3 points a round`
 - `Then the settlement at c needs 1 flour and 1 planks a round besides its houses' needs`
+  (its houses' needs are a grain and a wood per tile, and a stone too from
+  three tiles; a note in brackets, like `4 stone (for its wall)`, is left out)
+- `Then the settlement at a has a palisade` (also `a stone wall`, `no wall`)
 
 New steps go in `game/internal/core/rules_test.go`.

@@ -20,7 +20,8 @@ import (
 //	village   a yard with a few red cottages
 //	town      a church among tile-roofed houses
 //
-// Roads, homesteads and the walls round worked land are drawn too, as the
+// Roads, homesteads, the walls round worked land and a town's palisade or
+// stone wall are drawn too, as the
 // things to find one's way by; zoomed out furthest, homesteads are left
 // out. Map art is cheap, so it also stands in for
 // a tile whose detailed art isn't rendered yet.
@@ -87,6 +88,21 @@ func (tr *tileRenderer) renderMap(t core.TileType, seed uint64, ctx tileCtx, res
 			bx, by := cornerDir(b)
 			ground.line(ax*0.9, ay*0.9, bx*0.9, by*0.9, 0.06, mapWall)
 		}
+	}
+	// The town's palisade or stone wall, a bold line inside its edges.
+	for d := range 6 {
+		if !ctx.wallEdge(d) {
+			continue
+		}
+		clr, under := color.Color(palisadeLog), color.Color(palisadeLogDk)
+		if ctx.rampart == core.StoneWall {
+			clr, under = wallStone, wallJoint
+		}
+		a, b := edgeCorners(d)
+		ax, ay := cornerDir(a)
+		bx, by := cornerDir(b)
+		ground.line(ax*0.86, ay*0.86+0.02, bx*0.86, by*0.86+0.02, 0.1, under)
+		ground.line(ax*0.86, ay*0.86, bx*0.86, by*0.86, 0.08, clr)
 	}
 	canalGround(ground, ctx, t) // the walls stop at it
 	top := ebiten.NewImage(w, h)

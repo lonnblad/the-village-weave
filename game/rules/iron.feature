@@ -115,7 +115,7 @@ Feature: Iron and tools
   Scenario: A city needs tools for its town centres
     Given a town of 4 centres at t
     Then the settlement at t is a city
-    And the settlement at t needs 4 flour, 4 charcoal, 4 planks and 4 tools a round besides its houses' needs
+    And the settlement at t needs 4 flour, 4 charcoal, 4 planks, 4 tools and 4 stone (for its wall) a round besides its houses' needs
 
   Scenario: Under the old rules there is no iron
     Games saved before iron keep playing by their rules: no mines,

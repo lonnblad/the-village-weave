@@ -145,6 +145,9 @@ func villageObjects(p pen, rng *rand.Rand, c tileCtx) []prop {
 	// Roundpole fences along front edges that don't lead to another
 	// village, and where a track leads out into the fields, a gate.
 	fence := func(d int, from, to float64) {
+		if c.wallEdge(d) {
+			return // the town wall runs there
+		}
 		n := 0
 		for t := from; t <= to; t += 0.035 {
 			x, y := alongEdge(d, t, 0.84)

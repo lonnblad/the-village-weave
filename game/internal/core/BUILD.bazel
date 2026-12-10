@@ -17,6 +17,7 @@ go_library(
         "sawmill.go",
         "tile.go",
         "town.go",
+        "walls.go",
     ],
     importpath = "github.com/lonnblad/the-village-weave/game/internal/core",
     visibility = ["//game:__subpackages__"],

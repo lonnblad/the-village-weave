@@ -36,8 +36,9 @@ type Board struct {
 	noPlanks bool
 	// sawmills are the forests upgraded to sawmills rather than kilns.
 	sawmills map[Hex]bool
-	// noIron is set for games from before iron (see iron.go).
-	noIron bool
+	// noIron is set for games from before iron (see iron.go), noWalls for
+	// games from before walls (see walls.go).
+	noIron, noWalls bool
 	// ironworks are the kilns upgraded to ironworks, grown the crofts grown
 	// into farmsteads and forestries.
 	ironworks, grown map[Hex]bool
@@ -63,6 +64,7 @@ type boardCache struct {
 	// sea is the water open to the sea, harbours each town centre's.
 	sea      map[Hex]bool
 	harbours map[Hex][]Hex
+	ramparts map[Hex]Rampart
 }
 
 func (b *Board) cached() *boardCache {
@@ -235,6 +237,7 @@ func (b *Board) Clone() *Board {
 		noPlanks:     b.noPlanks,
 		sawmills:     maps.Clone(b.sawmills),
 		noIron:       b.noIron,
+		noWalls:      b.noWalls,
 		ironworks:    maps.Clone(b.ironworks),
 		grown:        maps.Clone(b.grown),
 		roads:        maps.Clone(b.roads),

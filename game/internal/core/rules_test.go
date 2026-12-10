@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -52,15 +53,36 @@ func (w *world) steps(sc *godog.ScenarioContext) {
 		w.board.oldPoints = true
 		w.board.noPlanks = true
 		w.board.noIron = true
+		w.board.noWalls = true
 	})
 	sc.Step(`^the old rules, before sawmills$`, func() {
 		w.rules = rulesLadder
 		w.board.noPlanks = true
 		w.board.noIron = true
+		w.board.noWalls = true
 	})
 	sc.Step(`^the old rules, before iron$`, func() {
 		w.rules = rulesSawmill
 		w.board.noIron = true
+		w.board.noWalls = true
+	})
+	sc.Step(`^the old rules, before walls$`, func() {
+		w.rules = rulesIron
+		w.board.noWalls = true
+	})
+	sc.Step(`^the settlement at (\w+) has (a palisade|a stone wall|no wall)$`, func(at, want string) error {
+		h, err := w.hex(at)
+		if err != nil {
+			return err
+		}
+		got := w.board.RampartAt(h).String()
+		if want != "no wall" {
+			want = want[2:]
+		}
+		if got != want {
+			return fmt.Errorf("the settlement at %s has %s", at, got)
+		}
+		return nil
 	})
 	sc.Step(`^the board:$`, w.setUp)
 	sc.Step(`^a city is built over (\w+)$`, func(n string) error { return w.do(n, func(h Hex) { w.board.BuildOver(h, City) }) })
@@ -591,9 +613,12 @@ func (w *world) sawmillSteps(sc *godog.ScenarioContext) {
 		if !ok {
 			return fmt.Errorf("%s is not a city tile", at)
 		}
-		got := s.Need
-		got[ResGrain], got[ResWood], got[ResStone] = 0, 0, 0
-		if want := goodsNamed(goods); got != want {
+		houses := Goods{ResGrain: len(s.Tiles), ResWood: len(s.Tiles)}
+		if len(s.Tiles) >= 3 {
+			houses[ResStone] = len(s.Tiles)
+		}
+		got := s.Need.Sub(houses)
+		if want := goodsNamed(regexp.MustCompile(` \([^)]*\)`).ReplaceAllString(goods, "")); got != want {
 			return fmt.Errorf("the %s needs %v besides its houses' needs, not %v", strings.ToLower(s.Level), got, want)
 		}
 		return nil
