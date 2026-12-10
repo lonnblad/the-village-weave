@@ -2,6 +2,7 @@ package ui
 
 import (
 	"image"
+	"image/color"
 	"math"
 
 	"github.com/hajimehoshi/ebiten/v2"
@@ -30,6 +31,13 @@ func undoButton() image.Rectangle {
 	return image.Rect(e.Min.X, e.Min.Y-14-42, e.Max.X, e.Min.Y-14)
 }
 
+// discardAllButton returns the button that marks every card to be
+// discarded (or keeps them all), above Undo.
+func discardAllButton() image.Rectangle {
+	u := undoButton()
+	return image.Rect(u.Min.X, u.Min.Y-10-42, u.Max.X, u.Min.Y-10)
+}
+
 // overButtons reports whether the cursor is on one of the board's buttons,
 // so it isn't pointing at the board.
 func (v *boardView) overButtons() bool {
@@ -37,7 +45,7 @@ func (v *boardView) overButtons() bool {
 	if c.In(endRoundButton()) || c.In(menuButton()) || c.In(turnButton(0)) || c.In(turnButton(1)) {
 		return true
 	}
-	return v.overQuests() || v.replay == nil && c.In(undoButton())
+	return v.overQuests() || v.replay == nil && (c.In(undoButton()) || c.In(discardAllButton()))
 }
 
 // updateTurn turns the board on Q, E or a click on a turn button. It
@@ -130,6 +138,38 @@ func turnArrow(dst *ebiten.Image, cx, cy, dir float64) {
 	head.LineTo(float32(ex-nx*s*0.9), float32(ey-ny*s*0.9))
 	head.Close()
 	fillPath(dst, &head, colorText)
+}
+
+// updateDiscardAll marks every card to be discarded at the end of the
+// round on a click on Discard all, or keeps them all if they all are. It
+// reports whether it used the click.
+func (v *boardView) updateDiscardAll() bool {
+	if !inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) || !cursor().In(discardAllButton()) {
+		return false
+	}
+	v.hand.markAll(!v.hand.allMarked())
+	return true
+}
+
+func (v *boardView) drawDiscardAll(screen *ebiten.Image) {
+	r := discardAllButton()
+	x, y, w, h := rectF(r)
+	can := len(v.hand.cards) > 0
+	fill := colorButton
+	if can && cursor().In(r) {
+		fill = colorButtonHover
+	}
+	fillRect(screen, x+4, y+6, w, h, tileShade)
+	fillRect(screen, x, y, w, h, fill)
+	strokeRect(screen, x, y, w, h, 2, colorButtonEdge)
+	label, clr := "Discard all", color.Color(colorCantAfford)
+	switch {
+	case !can:
+		clr = colorButtonEdge
+	case v.hand.allMarked():
+		label, clr = "Keep all", colorText
+	}
+	drawCentered(screen, label, v.fonts.small, x+w/2, y+h/2, clr)
 }
 
 func (v *boardView) drawUndo(screen *ebiten.Image) {
