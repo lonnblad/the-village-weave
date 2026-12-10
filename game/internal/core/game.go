@@ -180,7 +180,8 @@ const (
 	rulesSawmill = 6
 	// rulesIron: mines, ironworks, smithies and tools (see iron.go).
 	rulesIron = 7
-	// rulesWalls: towns keep up palisades and stone walls (see walls.go).
+	// rulesWalls: towns keep up palisades and stone walls (see walls.go),
+	// and a smithy forges a tool per town centre (see Board.Forge).
 	rulesWalls   = 8
 	currentRules = rulesWalls
 )
