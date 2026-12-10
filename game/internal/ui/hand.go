@@ -90,6 +90,19 @@ func (hv *handView) discards() []core.TileType {
 	return out
 }
 
+// allMarked reports whether every card is marked to be discarded (and
+// there is at least one).
+func (hv *handView) allMarked() bool {
+	return len(hv.marked) > 0 && !slices.Contains(hv.marked, false)
+}
+
+// markAll marks every card to be discarded, or keeps them all.
+func (hv *handView) markAll(discard bool) {
+	for i := range hv.marked {
+		hv.marked[i] = discard
+	}
+}
+
 // markRect returns the × in the corner of card i.
 func (hv *handView) markRect(i int) image.Rectangle {
 	r := hv.cardRect(i)

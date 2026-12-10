@@ -342,7 +342,7 @@ func (v *boardView) update() (sceneID, error) {
 		v.endRound()
 		return stay, nil
 	}
-	if v.updateUndo() {
+	if v.updateUndo() || v.updateDiscardAll() {
 		return stay, nil
 	}
 	if v.updateQuests() {
@@ -671,6 +671,7 @@ func (v *boardView) Draw(screen *ebiten.Image) {
 	} else {
 		v.drawEndRound(screen)
 		v.drawUndo(screen)
+		v.drawDiscardAll(screen)
 	}
 	v.drawTurnButtons(screen)
 	v.hand.Draw(screen, v.game.Store())
