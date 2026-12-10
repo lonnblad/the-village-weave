@@ -31,10 +31,13 @@ const (
 	ResFlour
 	ResCharcoal
 	ResPlanks
+	ResOre
+	ResIron
+	ResTools
 	numResources
 )
 
-var resourceNames = [...]string{"grain", "wood", "stone", "flour", "charcoal", "planks"}
+var resourceNames = [...]string{"grain", "wood", "stone", "flour", "charcoal", "planks", "ore", "iron", "tools"}
 
 func (r Resource) String() string { return resourceNames[r] }
 
@@ -149,7 +152,8 @@ func (b *Board) settleWork() {
 	// under the old rules, the windmills and kilns they became).
 	croft := func(h Hex) bool {
 		home, ok := homes[h]
-		return ok && (home.Trade == Croft || (b.homeUpgrades && home.Trade != Quarry))
+		return ok && (home.Trade == Croft || home.Trade == Farmstead || home.Trade == Forestry ||
+			(b.homeUpgrades && home.Trade != Quarry))
 	}
 	for t, by := range b.work {
 		_, isHome := homes[t]
@@ -233,7 +237,7 @@ func (b *Board) settleWork() {
 		var bestC, bestT Hex
 		found := false
 		for _, c := range crofts {
-			if helpers[c] >= HelpersPerHomestead {
+			if helpers[c] >= b.helpersOf(c) {
 				continue
 			}
 			for _, t := range members[cluster[c]] {
@@ -284,6 +288,8 @@ func (b *Board) yield(h Hex, homes map[Hex]Homestead, worked map[Hex]Hex) Goods 
 			return Goods{ResPlanks: 2, ResWood: 1}
 		case t == Forest:
 			return one(ResCharcoal, 3)
+		case t == Mountain:
+			return one(ResOre, n) // a mine
 		}
 	}
 	switch t {
@@ -302,7 +308,10 @@ func (b *Board) yield(h Hex, homes map[Hex]Homestead, worked map[Hex]Hex) Goods 
 // a village a stone as well; every town centre needs a flour and a plank
 // (not in games from before sawmills: planks is false), and once there are
 // two or more, a charcoal too.
-func needs(tiles, centres int, planks bool) Goods {
+//
+// From a city up, every centre needs a tool as well, and from a royal city
+// up an iron (not in games from before iron: iron is false).
+func needs(tiles, centres int, rank Rank, planks, iron bool) Goods {
 	g := Goods{ResGrain: tiles, ResWood: tiles}
 	if tiles >= 3 {
 		g[ResStone] = tiles
@@ -310,6 +319,12 @@ func needs(tiles, centres int, planks bool) Goods {
 	g[ResFlour] = centres
 	if planks {
 		g[ResPlanks] = centres
+	}
+	if iron && rank >= RankCity {
+		g[ResTools] = centres
+	}
+	if iron && rank >= RankRoyalCity {
+		g[ResIron] = centres
 	}
 	if centres >= 2 {
 		g[ResCharcoal] = centres
@@ -364,6 +379,9 @@ type Economy struct {
 	Surplus Goods
 	// Drawn is what hungry settlements took from the store.
 	Drawn Goods
+	// Made is what the ironworks and smithies turned what was left over
+	// into: what they used, less, and what they made (see Board.runWorks).
+	Made Goods
 	// Balance is the surplus less everything the settlements lacked, before
 	// any of it was made up from the store. Negative counts are shortages.
 	Balance Goods
@@ -423,7 +441,7 @@ func (b *Board) economy() Economy {
 		for _, h := range s.Tiles {
 			group[h] = i
 		}
-		e.Settlements[i].Need = needs(len(s.Tiles), s.Centres, !b.noPlanks)
+		e.Settlements[i].Need = needs(len(s.Tiles), s.Centres, s.Rank, !b.noPlanks, !b.noIron)
 		e.Settlements[i].TilePoints = b.TilePoints(s.Settlement)
 	}
 

@@ -33,9 +33,13 @@ const (
 	CharcoalKiln       // kolmila
 	Quarry             // stenbrott
 	Sawmill            // sågverk
+	Mine               // gruva
+	Ironworks          // bruk
+	Farmstead          // gård: a farm croft grown with tools
+	Forestry           // skogsgård: a forest croft grown with tools
 )
 
-var tradeNames = [...]string{"", "Croft", "Windmill", "Charcoal kiln", "Quarry", "Sawmill"}
+var tradeNames = [...]string{"", "Croft", "Windmill", "Charcoal kiln", "Quarry", "Sawmill", "Mine", "Ironworks", "Farmstead", "Forestry"}
 
 func (t Trade) String() string { return tradeNames[t] }
 
@@ -112,12 +116,20 @@ func (b *Board) homesteads() map[Hex]Homestead {
 		}
 		trade := Croft
 		switch {
+		case b.tiles[h] == Mountain && b.upgraded[h]:
+			trade = Mine
 		case b.tiles[h] == Mountain:
 			trade = Quarry
+		case b.grown[h] && b.tiles[h] == Grain:
+			trade = Farmstead
+		case b.grown[h] && b.tiles[h] == Forest:
+			trade = Forestry
 		case b.upgraded[h] && b.tiles[h] == Grain:
 			trade = Windmill
 		case b.upgraded[h] && b.sawmills[h]:
 			trade = Sawmill
+		case b.upgraded[h] && b.ironworks[h]:
+			trade = Ironworks
 		case b.upgraded[h] && b.tiles[h] == Forest:
 			trade = CharcoalKiln
 		}
@@ -143,6 +155,9 @@ func (b *Board) Workshops() map[Hex]Homestead {
 			trade = CharcoalKiln
 			if b.sawmills[h] {
 				trade = Sawmill
+			}
+			if b.ironworks[h] {
+				trade = Ironworks
 			}
 		default:
 			continue

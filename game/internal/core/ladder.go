@@ -63,8 +63,8 @@ var rankInfo = [numRanks]struct {
 	RankVillage:    {"three city tiles", []Resource{ResStone}, 1, one(ResStone, 3), 10},
 	RankMarketTown: {"a town centre", []Resource{ResFlour, ResPlanks}, 2, Goods{ResFlour: 3, ResPlanks: 3}, 20},
 	RankTown:       {"a town of two centres", []Resource{ResCharcoal}, 3, one(ResCharcoal, 4), 30},
-	RankCity:       {"a town of four centres", nil, 4, one(ResFlour, 6), 50},
-	RankRoyalCity:  {"a town of seven centres", nil, 6, one(ResCharcoal, 8), 80},
+	RankCity:       {"a town of four centres", []Resource{ResTools}, 4, Goods{ResFlour: 6, ResTools: 3}, 50},
+	RankRoyalCity:  {"a town of seven centres", []Resource{ResIron}, 6, Goods{ResCharcoal: 8, ResIron: 3}, 80},
 }
 
 // Points is what each city tile of a fed settlement of rank r scores a
@@ -196,8 +196,10 @@ func settlementsByAge(b *Board) []agedSettlement {
 // the planks in games from before sawmills.
 func (g *Game) rankReward(r Rank) (Goods, int) {
 	goods, points := r.Reward()
-	if g.rules < rulesSawmill {
-		goods[ResPlanks] = 0
+	for _, res := range Resources() {
+		if !g.hasResource(res) {
+			goods[res] = 0
+		}
 	}
 	return goods, points
 }
@@ -206,8 +208,7 @@ func (g *Game) rankReward(r Rank) (Goods, int) {
 // didn't before.
 func (b *Board) RankNeeds(r Rank) []Resource {
 	need := r.NewNeeds()
-	if b.noPlanks {
-		need = slices.DeleteFunc(need, func(x Resource) bool { return x == ResPlanks })
-	}
-	return need
+	return slices.DeleteFunc(need, func(x Resource) bool {
+		return (b.noPlanks && x == ResPlanks) || (b.noIron && (x == ResTools || x == ResIron))
+	})
 }

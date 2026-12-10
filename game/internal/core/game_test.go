@@ -198,8 +198,11 @@ func TestPreviewPaysAndRecounts(t *testing.T) {
 	}
 }
 
+// The windmill and kiln upgrades, under the rules before iron (whose own
+// upgrades of crofts and quarries are in game/rules/iron.feature).
 func TestUpgrades(t *testing.T) {
 	g := startedGame() // a hamlet at the middle, a croft field east, a croft forest west
+	g.setRules(rulesSawmill)
 	for q := 2; q <= 4; q++ {
 		g.board.Place(Hex{Q: q}, Grain) // the croft works 2 and 3; 4 is too far
 	}

@@ -121,7 +121,7 @@ func (g *Game) PlayCost(h Hex, t TileType) Goods {
 	var cost Goods
 	switch {
 	case g.IsUpgrade(h, t):
-		return UpgradeCost(t)
+		return g.UpgradeCostAt(h, t)
 	case t == City && g.FoundsSettlement(h):
 		cost = HamletCost
 	default:
@@ -178,7 +178,9 @@ const (
 	// rulesSawmill: a worked forest can become a sawmill, and town centres
 	// need planks (see sawmill.go).
 	rulesSawmill = 6
-	currentRules = rulesSawmill
+	// rulesIron: mines, ironworks, smithies and tools (see iron.go).
+	rulesIron    = 7
+	currentRules = rulesIron
 )
 
 // Action is one move in a game: a card played, or the end of a round.
@@ -224,6 +226,7 @@ func (g *Game) setRules(rules int) {
 	g.board.homeUpgrades = rules == rulesHomeUpgrades
 	g.board.oldPoints = rules < rulesLadder
 	g.board.noPlanks = rules < rulesSawmill
+	g.board.noIron = rules < rulesIron
 }
 
 // CanUndo reports whether there is a move to undo: a card played this
@@ -351,6 +354,11 @@ func (g *Game) CanPlay(h Hex, t TileType) error {
 
 func (g *Game) checkUpgrade(h Hex, t TileType) error {
 	at, _ := g.board.At(h)
+	if at == t {
+		if err, ok := g.checkIronUpgrade(h, t); ok {
+			return err
+		}
+	}
 	switch {
 	case at != t:
 		return ErrOccupied
@@ -447,7 +455,14 @@ func (g *Game) play(b *Board, h Hex, t TileType) {
 	case t == City && at != City:
 		b.BuildOver(h, City)
 	default:
-		b.Upgrade(h)
+		switch g.upgradeKind(h, t) {
+		case upIronworks:
+			b.BuildIronworks(h)
+		case upGrow:
+			b.GrowHome(h)
+		default:
+			b.Upgrade(h) // and a mine
+		}
 	}
 }
 
@@ -464,6 +479,7 @@ func (g *Game) PreviewBoard(h Hex, t TileType) *Board {
 func (g *Game) Economy() Economy {
 	e := g.board.Economy()
 	e.FeedFrom(g.store)
+	g.board.runWorks(&e, g.store)
 	return e
 }
 
@@ -475,6 +491,7 @@ func (g *Game) Preview(h Hex, t TileType) (Economy, Goods) {
 	g.play(b, h, t)
 	e := b.Economy()
 	e.FeedFrom(store)
+	b.runWorks(&e, store)
 	return e, store
 }
 
@@ -486,7 +503,7 @@ func (g *Game) Preview(h Hex, t TileType) (Economy, Goods) {
 // outcome.
 func (g *Game) EndRound(discard ...TileType) Economy {
 	e := g.Economy()
-	g.store = g.store.Add(e.Surplus).Sub(e.Drawn)
+	g.store = g.store.Add(e.Surplus).Sub(e.Drawn).Add(e.Made)
 	g.score += e.Points
 	g.round++
 	if g.rules >= rulesQuests {

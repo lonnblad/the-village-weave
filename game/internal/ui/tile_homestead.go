@@ -24,6 +24,14 @@ import (
 //	sawmill       an open saw shed over a log on the trestle, with the
 //	              sawyer's cottage, stacked planks drying on stickers and
 //	              logs waiting
+//	mine          an adit into the rock under a timber frame, an ore cart
+//	              on its rails, a spoil heap and the miner's cottage
+//	ironworks     a stone blast furnace glowing at its foot, with the
+//	              charcoal shed, a heap of ore and the founder's cottage
+//	farmstead     a croft grown into a gård: a two-storey house, a barn
+//	              and stacked firewood round the yard
+//	forestry      a forest croft grown into a skogsgård: the cottage and
+//	              barn, a log pile, planks drying and stacked firewood
 //	quarry        a stepped cut in the rock with a wooden derrick, stacked
 //	              blocks, the stonecutter's cottage and a tool shed
 
@@ -143,7 +151,7 @@ func homeGround(p pen, rng *rand.Rand, c tileCtx, own core.TileType, clr color.C
 		}
 	}
 	switch c.home.Trade {
-	case core.CharcoalKiln:
+	case core.CharcoalKiln, core.Ironworks:
 		kx, ky := hx-0.12, hy+0.03
 		p.ellipse(kx, ky, 0.2, 0.13, sootGround)
 	case core.Sawmill:
@@ -320,6 +328,29 @@ func homeProps(rng *rand.Rand, c tileCtx, own core.TileType, lift func(x, y floa
 		add(0.17, 0.11, plankStack)
 		add(-0.22, -0.15, logPile)
 		add(-0.04, 0.12, plankStack)
+	case core.Mine:
+		mr := r()
+		add(-0.11, -0.06, func(q pen) { mineAdit(q, mr) })
+		add(-0.02, 0.12, oreCart)
+		add(0.17, -0.06, func(q pen) { cottage(q, 0.24, 0.1, 0.16, timberCottage, true) })
+		add(0.2, 0.11, spoilHeap)
+	case core.Ironworks:
+		add(-0.12, 0.0, blastFurnace)
+		add(0.15, -0.1, kolbod)
+		add(0.17, 0.1, func(q pen) { cottage(q, 0.22, 0.1, 0.15, redCottage, true) })
+		add(-0.2, -0.13, oreHeap)
+	case core.Farmstead:
+		add(-0.15, -0.07, func(q pen) { cottage(q, 0.3, 0.18, 0.18, redCottage, true) }) // two storeys
+		add(0.15, -0.05, lada)
+		add(0.03, 0.11, woodpile)
+		fr := r()
+		add(0.03, 0.13, func(q pen) { flowers(q, fr, flowerWhite, flowerYellow) })
+	case core.Forestry:
+		add(-0.15, -0.07, func(q pen) { cottage(q, 0.28, 0.11, 0.18, redCottage, true) })
+		add(0.15, -0.05, lada)
+		add(-0.2, 0.1, logPile)
+		add(0.17, 0.11, plankStack)
+		add(0.02, 0.12, woodpile)
 	case core.Quarry:
 		qr := r()
 		add(-0.11, -0.06, func(q pen) { quarryFace(q, qr) })
@@ -602,4 +633,83 @@ func logPile(p pen) {
 			p.circle(x-0.002, y-0.002, 0.005, firewoodDk)
 		}
 	}
+}
+
+// mineAdit: a gruva, a drift driven into the rock, its mouth held up by a
+// timber frame, with the rails of the ore cart running out of it.
+func mineAdit(p pen, rng *rand.Rand) {
+	p.ellipse(0.03, 0.005, 0.22, 0.05, shadow)
+	p.poly(rockMid, -0.21, 0, -0.22, -0.1, -0.15, -0.2, -0.03, -0.25, 0.09, -0.22, 0.17, -0.14, 0.2, 0)
+	p.poly(rockDark, 0.02, -0.24, 0.09, -0.22, 0.17, -0.14, 0.2, 0, 0.06, 0)
+	p.poly(rockLit, -0.2, -0.11, -0.14, -0.19, -0.04, -0.23, -0.08, -0.17)
+	for range 4 {
+		x := -0.15 + rng.Float64()*0.3
+		y := -0.2 + rng.Float64()*0.12
+		p.ellipse(x, y, 0.012, 0.007, oreRust)
+	}
+	// The mouth and its frame.
+	var arch []float64
+	for i := 0; i <= 10; i++ {
+		a := math.Pi * float64(i) / 10
+		arch = append(arch, -math.Cos(a)*0.06, -0.1-math.Sin(a)*0.03)
+	}
+	arch = append(arch, 0.06, 0, -0.06, 0)
+	p.poly(mineDark, arch...)
+	p.line(-0.065, 0, -0.065, -0.11, 0.014, timberLog)
+	p.line(0.065, 0, 0.065, -0.11, 0.014, timberLog)
+	p.line(-0.085, -0.115, 0.085, -0.115, 0.016, timberLog)
+	// Rails out of it.
+	p.line(-0.03, 0, -0.04, 0.03, 0.004, rockCrack)
+	p.line(0.03, 0, 0.04, 0.03, 0.004, rockCrack)
+}
+
+// oreCart: a small wooden cart heaped with ore, on its rails.
+func oreCart(p pen) {
+	dropShadow(p, 0.07)
+	p.line(-0.08, 0.0, 0.08, 0.0, 0.004, rockCrack)
+	p.line(-0.07, -0.012, 0.09, -0.012, 0.004, rockCrack)
+	box(p, -0.05, 0, 0.1, 0.05, 0.05, timber, timberDark, timberLog)
+	p.ellipse(-0.01, -0.055, 0.05, 0.02, oreRust)
+	p.ellipse(0.01, -0.06, 0.03, 0.012, oreRustLight)
+	for _, x := range []float64{-0.035, 0.035} {
+		p.circle(x, 0, 0.013, timberLog)
+	}
+}
+
+// spoilHeap: the waste rock tipped beside the mine.
+func spoilHeap(p pen) {
+	p.ellipse(0.0, 0.0, 0.1, 0.03, shadow)
+	p.poly(quarrySpoil, -0.1, 0, -0.04, -0.07, 0.03, -0.08, 0.1, 0)
+	p.poly(rockMid, 0.03, -0.08, 0.1, 0, 0.02, 0)
+}
+
+// blastFurnace: a masshytta's blast furnace, a tapering stone stack with
+// the fire glowing at its foot and smoke from its top.
+func blastFurnace(p pen) {
+	const w, h = 0.16, 0.3
+	dropShadow(p, w)
+	p.poly(chimneyStone, -w/2, 0, -w*0.32, -h, w*0.32, -h, w/2, 0)
+	p.poly(rockDark, w*0.1, 0, w*0.12, -h, w*0.32, -h, w/2, 0)
+	for y := -0.04; y > -h; y -= 0.05 {
+		k := -y / h
+		hw := w/2 - (w/2-w*0.32)*k
+		p.line(-hw, y, hw, y, 0.004, rockCrack)
+	}
+	// The tap arch with its glow, and the casting floor.
+	p.poly(mineDark, -0.035, 0, -0.035, -0.045, 0, -0.06, 0.035, -0.045, 0.035, 0)
+	p.poly(furnaceGlow, -0.022, 0, -0.022, -0.035, 0, -0.045, 0.022, -0.035, 0.022, 0)
+	p.ellipse(0, 0.012, 0.05, 0.012, furnaceGlow)
+	// Charging bridge and smoke.
+	p.line(w*0.3, -h+0.02, w*0.9, -h*0.55, 0.01, fenceWoodDk)
+	for i := range 4 {
+		r := 0.02 + float64(i)*0.012
+		p.circle(-0.01+float64(i)*0.02, -h-0.03-float64(i)*0.045, r, smoke)
+	}
+}
+
+// oreHeap: roasted ore waiting for the furnace.
+func oreHeap(p pen) {
+	p.ellipse(0.0, 0.0, 0.09, 0.025, shadow)
+	p.poly(oreRust, -0.09, 0, -0.03, -0.06, 0.04, -0.065, 0.09, 0)
+	p.poly(oreRustLight, -0.07, -0.01, -0.03, -0.05, 0.0, -0.05, -0.02, -0.01)
 }

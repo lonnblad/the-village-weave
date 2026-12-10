@@ -43,20 +43,25 @@ Setting up:
 - `Given the old rules, where the croft's own tile is upgraded` (before the board)
 - `Given the old rules, before the ladder` (before the board)
 - `Given the old rules, before sawmills` (before the board)
+- `Given the old rules, before iron` (before the board)
 
 Changing the board:
 
 - `When a forest is placed at x` (also `a field`, `a mountain`, `a city`)
 - `When a city is built over a`
 - `When a is upgraded`
+- `When a forest card is played on b` (also `a field`, `a mountain`, `a city`): as the game plays it, making a mine, ironworks, farmstead or forestry where it would
 
 Checking it:
 
-- `Then a is a croft` (also `a quarry`, `a windmill`, `a charcoal kiln`, `a sawmill`): its homestead
+- `Then a is a croft` (also `a quarry`, `a windmill`, `a charcoal kiln`, `a sawmill`, `a mine`, `a farmstead`, `a forestry`): its homestead
 - `Then b is not a homestead`
-- `Then b is a charcoal kiln worked by a` (also `a windmill`, `a sawmill`): a workshop
+- `Then b is a charcoal kiln worked by a` (also `a windmill`, `a sawmill`, `an ironworks`): a workshop
 - `Then b yields 2 planks and 1 wood`
 - `Then a sawmill can be built at b`, `Then a sawmill can't be built at a`
+- `Then a mountain card can't be played on b` (also `can`)
+- `Then the round turns 3 ore and 3 charcoal into 3 iron`: what the ironworks and smithies make
+- `Given a and b are town centres`, `Given a town of 4 centres at t`
 - `Then a works b and c`, `Then a works no other land`
 - `Then nobody works d`
 - `Then c can become a town centre`, `Then c can't become a town centre`

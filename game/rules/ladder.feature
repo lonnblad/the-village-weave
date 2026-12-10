@@ -8,8 +8,8 @@ Feature: The rank ladder
   | Village     | three city tiles                 | stone    | 1 + centres    |
   | Market town | a town centre                    | flour, planks | 2 + centres |
   | Town        | a town of two centres            | charcoal | 3 + centres    |
-  | City        | a town of four centres           |          | 4 + centres    |
-  | Royal city  | a town of seven centres          |          | 6 + centres    |
+  | City        | a town of four centres           | tools    | 4 + centres    |
+  | Royal city  | a town of seven centres          | iron     | 6 + centres    |
 
   Points count every town centre in the settlement, so each one is worth
   building. A settlement's town rank comes from its largest town.
@@ -21,8 +21,8 @@ Feature: The rank ladder
   | Village     | 10 points and 3 stone    |
   | Market town | 20 points, 3 flour and 3 planks |
   | Town        | 30 points and 4 charcoal |
-  | City        | 50 points and 6 flour    |
-  | Royal city  | 80 points and 8 charcoal |
+  | City        | 50 points, 6 flour and 3 tools |
+  | Royal city  | 80 points, 8 charcoal and 3 iron |
 
   When two settlements grow together, the joined one keeps the highest rank
   either had been paid for, so no rank pays twice. A climb past more than

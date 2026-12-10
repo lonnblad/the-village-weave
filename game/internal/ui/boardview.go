@@ -163,9 +163,6 @@ func (v *boardView) updateUpgradable(t core.TileType, selected bool) {
 		return
 	}
 	v.upgradable, v.upgradableFor, v.upgradableOK = nil, t, true
-	if core.UpgradeName(t) == "" {
-		return
-	}
 	for _, pt := range v.game.Board().Tiles() {
 		if pt.Type == t && v.game.CanPlay(pt.Hex, t) == nil {
 			v.upgradable = append(v.upgradable, pt.Hex)
@@ -240,7 +237,7 @@ func (v *boardView) whyNot(h core.Hex, t core.TileType, err error) string {
 	case errors.Is(err, core.ErrCantAfford):
 		what := t.String()
 		if v.game.IsUpgrade(h, t) {
-			what = "A " + strings.ToLower(core.UpgradeName(t))
+			what = "A " + strings.ToLower(v.game.UpgradeNameAt(h, t))
 		}
 		return fmt.Sprintf("%s costs %s, and the store has %s", what, v.game.PlayCost(h, t), v.game.Store())
 	case errors.Is(err, core.ErrNotFed):
@@ -369,7 +366,7 @@ func (v *boardView) update() (sceneID, error) {
 		switch {
 		case v.game.IsBuildOver(v.hovered, t):
 			v.hoverKind = hoverBuildOver
-		case at == t && core.UpgradeName(t) != "":
+		case at == t && v.game.UpgradeNameAt(v.hovered, t) != "":
 			v.hoverKind = hoverUpgrade
 		}
 	}
@@ -630,12 +627,13 @@ func (v *boardView) Draw(screen *ebiten.Image) {
 		if !(t != core.City && outlineHomesteads(screen, l, b, v.hovered, px)) {
 			strokePath(screen, hexTopPath(cx, cy, l.size-2*px, tileSquash), float32(4*px), colorHighlight)
 		}
-		label, detail = "Upgrade to "+strings.ToLower(core.UpgradeName(t)), withClimbs("Costs "+core.UpgradeCost(t).String(), v.previewClimbs)
+		name := strings.ToLower(v.game.UpgradeNameAt(v.hovered, t))
+		label, detail = "Upgrade to "+name, withClimbs("Costs "+v.game.UpgradeCostAt(v.hovered, t).String()+upgradeNote(v.game, v.hovered, t), v.previewClimbs)
 		switch {
 		case v.offersChoice(v.hovered, t):
 			label, detail = "Build a workshop", sawmillNote()
 		case v.playErr != nil:
-			label, detail = "Can't upgrade to "+strings.ToLower(core.UpgradeName(t))+" here", v.whyNot(v.hovered, t, v.playErr)
+			label, detail = "Can't upgrade to "+name+" here", v.whyNot(v.hovered, t, v.playErr)
 		}
 	case hoverBuildOver:
 		cx, cy := l.center(v.hovered)
