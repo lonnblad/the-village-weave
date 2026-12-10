@@ -31,6 +31,11 @@ type Board struct {
 	// oldPoints is set for games from before the rank ladder, where a city
 	// tile scored 1 + its settlement's town centres, whatever its rank.
 	oldPoints bool
+	// noPlanks is set for games from before sawmills, whose towns need no
+	// planks.
+	noPlanks bool
+	// sawmills are the forests upgraded to sawmills rather than kilns.
+	sawmills map[Hex]bool
 	// canals are the tiles with a canal through them, laid where land
 	// would have shut a harbour off from the sea (see harbour.go).
 	canals map[Hex]CanalWay
@@ -70,6 +75,7 @@ func NewBoard() *Board {
 		since:    make(map[Hex]int),
 		work:     make(map[Hex]Hex),
 		upgraded: make(map[Hex]bool),
+		sawmills: make(map[Hex]bool),
 		canals:   make(map[Hex]CanalWay),
 		roads:    make(map[Hex]Way),
 		linked:   make(map[Hex]bool),
@@ -152,6 +158,19 @@ func (b *Board) Upgrade(h Hex) {
 	}
 }
 
+// BuildSawmill upgrades the forest at h to a sawmill (see
+// Game.BuildSawmill for the rules).
+func (b *Board) BuildSawmill(h Hex) {
+	if t, ok := b.tiles[h]; ok && t == Forest {
+		b.sawmills[h] = true
+		b.Upgrade(h)
+	}
+}
+
+// IsSawmill reports whether the forest at h has been upgraded to a
+// sawmill.
+func (b *Board) IsSawmill(h Hex) bool { return b.sawmills[h] }
+
 // Upgraded reports whether the tile at h has been upgraded.
 func (b *Board) Upgraded(h Hex) bool { return b.upgraded[h] }
 
@@ -203,6 +222,8 @@ func (b *Board) Clone() *Board {
 		canals:       maps.Clone(b.canals),
 		homeUpgrades: b.homeUpgrades,
 		oldPoints:    b.oldPoints,
+		noPlanks:     b.noPlanks,
+		sawmills:     maps.Clone(b.sawmills),
 		roads:        maps.Clone(b.roads),
 		linked:       maps.Clone(b.linked),
 	}

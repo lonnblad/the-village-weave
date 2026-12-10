@@ -50,6 +50,11 @@ func (w *world) steps(sc *godog.ScenarioContext) {
 	sc.Step(`^the old rules, before the ladder$`, func() {
 		w.rules = rulesStoreOrders
 		w.board.oldPoints = true
+		w.board.noPlanks = true
+	})
+	sc.Step(`^the old rules, before sawmills$`, func() {
+		w.rules = rulesLadder
+		w.board.noPlanks = true
 	})
 	sc.Step(`^the board:$`, w.setUp)
 	sc.Step(`^a city is built over (\w+)$`, func(n string) error { return w.do(n, func(h Hex) { w.board.BuildOver(h, City) }) })
@@ -58,9 +63,9 @@ func (w *world) steps(sc *godog.ScenarioContext) {
 	})
 	sc.Step(`^(\w+) is upgraded$`, func(n string) error { return w.do(n, w.board.Upgrade) })
 
-	sc.Step(`^(\w+) is a (croft|quarry|windmill|charcoal kiln)$`, w.isHomestead)
+	sc.Step(`^(\w+) is a (croft|quarry|windmill|charcoal kiln|sawmill)$`, w.isHomestead)
 	sc.Step(`^(\w+) is not a homestead$`, w.isNoHomestead)
-	sc.Step(`^(\w+) is a (windmill|charcoal kiln) worked by (\w+)$`, w.isWorkshop)
+	sc.Step(`^(\w+) is a (windmill|charcoal kiln|sawmill) worked by (\w+)$`, w.isWorkshop)
 	sc.Step(`^(\w+) works (\w+(?:(?:, | and )\w+)*)$`, w.works)
 	sc.Step(`^(\w+) can become a town centre$`, func(n string) error { return w.check(n, "can become a town centre", true, w.board.CanBeCentre) })
 	sc.Step(`^(\w+) can't become a town centre$`, func(n string) error { return w.check(n, "can become a town centre", false, w.board.CanBeCentre) })
@@ -78,6 +83,7 @@ func (w *world) steps(sc *godog.ScenarioContext) {
 	sc.Step(`^(\w+) has a harbour at (\w+(?:(?:, | and )\w+)*)$`, w.hasHarbour)
 	w.questSteps(sc)
 	w.ladderSteps(sc)
+	w.sawmillSteps(sc)
 	sc.Step(`^(\w+) works no other land$`, func(n string) error { return w.works(n, "") })
 }
 
@@ -100,10 +106,10 @@ var tileKinds = map[string]TileType{"forest": Forest, "field": Grain, "mountain"
 // The tiles are placed in reading order, which is also how old they are,
 // and then the K and W tiles are upgraded: as in the game, only land a
 // croft works can be (see Game.Place).
-var boardLetters = map[byte]TileType{'F': Forest, 'G': Grain, 'M': Mountain, 'C': City, 'K': Forest, 'W': Grain}
+var boardLetters = map[byte]TileType{'F': Forest, 'G': Grain, 'M': Mountain, 'C': City, 'K': Forest, 'W': Grain, 'S': Forest}
 
 func (w *world) setUp(doc *godog.DocString) error {
-	var upgrades []Hex
+	var upgrades, sawmills []Hex
 	base := -1
 	for r, line := range strings.Split(doc.Content, "\n") {
 		for c := 0; c < len(line); {
@@ -135,8 +141,11 @@ func (w *world) setUp(doc *godog.DocString) error {
 				return fmt.Errorf("row %d: unknown tile %q", r+1, tok)
 			default:
 				w.board.Place(h, t)
-				if tok[0] == 'K' || tok[0] == 'W' {
+				switch tok[0] {
+				case 'K', 'W':
 					upgrades = append(upgrades, h)
+				case 'S':
+					sawmills = append(sawmills, h)
 				}
 			}
 			c = end
@@ -147,6 +156,12 @@ func (w *world) setUp(doc *godog.DocString) error {
 			return fmt.Errorf("%s can't be upgraded: only land a croft works can (%s)", w.nameOf(h), w.describe(h))
 		}
 		w.board.Upgrade(h)
+	}
+	for _, h := range sawmills {
+		if _, home := w.board.Homesteads()[h]; home || !w.worked(h) {
+			return fmt.Errorf("%s can't be a sawmill: only land a croft works can (%s)", w.nameOf(h), w.describe(h))
+		}
+		w.board.BuildSawmill(h)
 	}
 	// The game played on the board: what is on it already has been paid for.
 	w.playing().notePaid()
@@ -187,7 +202,7 @@ func (w *world) nameOf(h Hex) string {
 	return fmt.Sprintf("(%d,%d)", h.Q, h.R)
 }
 
-var tradesNamed = map[string]Trade{"croft": Croft, "quarry": Quarry, "windmill": Windmill, "charcoal kiln": CharcoalKiln}
+var tradesNamed = map[string]Trade{"croft": Croft, "quarry": Quarry, "windmill": Windmill, "charcoal kiln": CharcoalKiln, "sawmill": Sawmill}
 
 func (w *world) isHomestead(name, trade string) error {
 	h, err := w.hex(name)
@@ -526,5 +541,53 @@ func (w *world) ladderSteps(sc *godog.ScenarioContext) {
 			err = fmt.Errorf("each tile of the %s scores %d", strings.ToLower(s.Level), w.board.TilePoints(s))
 		}
 		return err
+	})
+}
+
+// sawmillSteps are the steps about sawmills and planks.
+func (w *world) sawmillSteps(sc *godog.ScenarioContext) {
+	sc.Step(`^(\w+) yields (.+)$`, func(at, goods string) error {
+		h, err := w.hex(at)
+		if err != nil {
+			return err
+		}
+		if got, want := w.board.Economy().Yield[h], goodsNamed(goods); got != want {
+			return fmt.Errorf("%s yields %v, not %v", at, got, want)
+		}
+		return nil
+	})
+	sc.Step(`^a sawmill (can|can't) be built at (\w+)$`, func(can, at string) error {
+		h, err := w.hex(at)
+		if err != nil {
+			return err
+		}
+		g := w.playing()
+		store := g.store
+		g.store = SawmillCost // what it costs is not the question here
+		err = g.CanBuildSawmill(h)
+		g.store = store
+		switch {
+		case can == "can" && err != nil:
+			return fmt.Errorf("a sawmill can't be built at %s: %v", at, err)
+		case can == "can't" && err == nil:
+			return fmt.Errorf("a sawmill can be built at %s", at)
+		}
+		return nil
+	})
+	sc.Step(`^the settlement at (\w+) needs (.+) a round besides its houses' needs$`, func(at, goods string) error {
+		h, err := w.hex(at)
+		if err != nil {
+			return err
+		}
+		s, ok := w.board.Economy().SettlementOf(h)
+		if !ok {
+			return fmt.Errorf("%s is not a city tile", at)
+		}
+		got := s.Need
+		got[ResGrain], got[ResWood], got[ResStone] = 0, 0, 0
+		if want := goodsNamed(goods); got != want {
+			return fmt.Errorf("the %s needs %v besides its houses' needs, not %v", strings.ToLower(s.Level), got, want)
+		}
+		return nil
 	})
 }

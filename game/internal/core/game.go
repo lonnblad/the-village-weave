@@ -174,8 +174,11 @@ const (
 	rulesStoreOrders = 4
 	// rulesLadder: a settlement's rank sets its points, and climbing a rank
 	// pays a reward (see ladder.go).
-	rulesLadder  = 5
-	currentRules = rulesLadder
+	rulesLadder = 5
+	// rulesSawmill: a worked forest can become a sawmill, and town centres
+	// need planks (see sawmill.go).
+	rulesSawmill = 6
+	currentRules = rulesSawmill
 )
 
 // Action is one move in a game: a card played, or the end of a round.
@@ -183,6 +186,7 @@ type Action struct {
 	End     bool       // the round was ended, discarding Discard
 	Discard []TileType // the cards discarded, when End
 	Deliver bool       // the open order was delivered
+	Sawmill bool       // the forest card built a sawmill at At
 	At      Hex        // where the card went, otherwise
 	Tile    TileType   // the card played, otherwise
 }
@@ -219,6 +223,7 @@ func (g *Game) setRules(rules int) {
 	g.rules = rules
 	g.board.homeUpgrades = rules == rulesHomeUpgrades
 	g.board.oldPoints = rules < rulesLadder
+	g.board.noPlanks = rules < rulesSawmill
 }
 
 // CanUndo reports whether there is a move to undo: a card played this
@@ -255,6 +260,9 @@ func (g *Game) Do(a Action) (Economy, error) {
 	}
 	if a.Deliver {
 		return Economy{}, g.Deliver()
+	}
+	if a.Sawmill {
+		return Economy{}, g.BuildSawmill(a.At)
 	}
 	return Economy{}, g.Place(a.At, a.Tile)
 }

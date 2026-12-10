@@ -21,6 +21,9 @@ import (
 //	              storehouse for the grain
 //	charcoal kiln a smoking kolmila with the collier's turf hut and a
 //	              charcoal shed, and stacked billets waiting their turn
+//	sawmill       an open saw shed over a log on the trestle, with the
+//	              sawyer's cottage, stacked planks drying on stickers and
+//	              logs waiting
 //	quarry        a stepped cut in the rock with a wooden derrick, stacked
 //	              blocks, the stonecutter's cottage and a tool shed
 
@@ -139,9 +142,15 @@ func homeGround(p pen, rng *rand.Rand, c tileCtx, own core.TileType, clr color.C
 			p.ellipse(fx-0.04, fy+0.02, fr*0.6, fr*0.4, mossLight)
 		}
 	}
-	if c.home.Trade == core.CharcoalKiln {
+	switch c.home.Trade {
+	case core.CharcoalKiln:
 		kx, ky := hx-0.12, hy+0.03
 		p.ellipse(kx, ky, 0.2, 0.13, sootGround)
+	case core.Sawmill:
+		p.ellipse(hx-0.13, hy-0.01, 0.19, 0.11, sawdust)
+		for _, pt := range scatter(rng, 5, 0.13) {
+			p.ellipse(hx-0.13+pt[0], hy-0.01+pt[1]*0.6, 0.025, 0.012, sawdustLight)
+		}
 	}
 	p.ellipse(hx, hy+0.02, 0.17, 0.11, dirt)
 	for _, pt := range scatter(rng, 6, 0.12) {
@@ -305,6 +314,12 @@ func homeProps(rng *rand.Rand, c tileCtx, own core.TileType, lift func(x, y floa
 		add(0.17, 0.1, kolkoja)
 		add(-0.2, -0.12, billets)
 		add(-0.07, -0.15, billets)
+	case core.Sawmill:
+		add(-0.15, -0.03, sawShed)
+		add(0.16, -0.08, func(q pen) { cottage(q, 0.22, 0.1, 0.15, redCottage, true) })
+		add(0.17, 0.11, plankStack)
+		add(-0.22, -0.15, logPile)
+		add(-0.04, 0.12, plankStack)
 	case core.Quarry:
 		qr := r()
 		add(-0.11, -0.06, func(q pen) { quarryFace(q, qr) })
@@ -522,4 +537,69 @@ func toolShed(p pen) {
 	gableBox(p, -w/2, w, 0.08, 0.1, 0.55, timber, roof)
 	p.rect(-0.02, -0.065, 0.04, 0.065, door)
 	p.line(-w/2+0.02, 0, -w/2+0.02, -0.09, 0.004, timberLog)
+}
+
+// sawShed: an open saw shed (sågbod) under a board roof, a log up on the
+// trestle with the long frame saw standing in it.
+func sawShed(p pen) {
+	const w, h, d = 0.26, 0.13, 0.13
+	x0 := -w / 2
+	dx, dy := d*0.55, -d*0.45
+	p.poly(shadow, x0+0.02, 0.01, x0+w+0.05, 0.01, x0+w+dx+0.05, dy+0.01, x0+dx, dy)
+	// Back posts, the trestle and the log on it.
+	for _, x := range []float64{x0 + dx + 0.01, x0 + w + dx - 0.01} {
+		p.line(x, dy, x, dy-h-0.02, 0.009, fenceWoodDk)
+	}
+	for _, x := range []float64{-0.08, 0.08} {
+		p.line(x-0.02, 0, x, -0.055, 0.008, fenceWoodDk)
+		p.line(x+0.02, 0, x, -0.055, 0.008, fenceWood)
+	}
+	p.rect(-0.11, -0.085, 0.22, 0.032, firewoodDk)
+	p.rect(-0.11, -0.085, 0.22, 0.012, firewood)
+	p.ellipse(0.11, -0.069, 0.008, 0.016, timberEnd)
+	// The frame saw: two uprights, the blade between them.
+	p.line(-0.02, -0.125, -0.02, -0.035, 0.01, timberLog)
+	p.line(0.04, -0.125, 0.04, -0.035, 0.01, timberLog)
+	p.line(-0.025, -0.12, 0.045, -0.12, 0.01, timberLog)
+	p.line(0.01, -0.12, 0.01, -0.04, 0.006, chimneyTop)
+	// Front posts and the roof.
+	for _, x := range []float64{x0 + 0.01, x0 + w - 0.01} {
+		p.line(x, 0, x, -h, 0.01, fenceWoodDk)
+	}
+	p.poly(roofBoard, x0-0.02, -h+0.01, x0+w+0.015, -h+0.01, x0+w+dx+0.015, dy-h-0.02, x0+dx-0.02, dy-h-0.02)
+	p.line(x0-0.02, -h+0.012, x0+w+0.015, -h+0.012, 0.007, roofBoardDark)
+	// Sawdust under the log.
+	p.ellipse(0.0, 0.0, 0.07, 0.015, sawdustLight)
+}
+
+// plankStack: sawn boards stacked to dry, a stick laid between each layer
+// so the air gets through.
+func plankStack(p pen) {
+	const w, t = 0.15, 0.014
+	dropShadow(p, w*0.6)
+	for i := range 5 {
+		y := -float64(i) * (t + 0.006)
+		p.rect(-w/2, y-t, w, t, plankFace)
+		p.line(-w/2, y-t, w/2, y-t, 0.003, plankLight)
+		for _, x := range []float64{-w/2 + 0.02, w/2 - 0.02} {
+			p.rect(x-0.006, y-t-0.006, 0.012, 0.006, fenceWoodDk)
+		}
+	}
+	top := -5 * (t + 0.006)
+	p.poly(roofBoard, -w/2-0.01, top, w/2+0.01, top, w/2, top-0.015, -w/2, top-0.015) // boards laid on top against the rain
+}
+
+// logPile: barked logs waiting for the saw, their cut ends to the viewer.
+func logPile(p pen) {
+	dropShadow(p, 0.1)
+	for row := range 2 {
+		n := 4 - row
+		for i := range n {
+			x := (float64(i) - float64(n-1)/2) * 0.04
+			y := -0.02 - float64(row)*0.034
+			p.circle(x, y, 0.021, timberDark)
+			p.circle(x-0.002, y-0.002, 0.016, timberEnd)
+			p.circle(x-0.002, y-0.002, 0.005, firewoodDk)
+		}
+	}
 }

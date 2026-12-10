@@ -85,6 +85,8 @@ type boardView struct {
 	// The board with the selected card placed at the hovered free spot.
 	preview    *core.Board
 	previewSet bool // preview, previewAt and previewFor are up to date
+	// choose is the kiln-or-sawmill chooser, when open.
+	choose workshopChoice
 	// previewClimbs are the ranks the previewed card would pay for.
 	previewClimbs []core.Climb
 	previewAt     core.Hex
@@ -300,6 +302,9 @@ func (v *boardView) update() (sceneID, error) {
 	if v.pause.open {
 		return v.pause.update(v)
 	}
+	if v.updateChoice() {
+		return stay, nil
+	}
 	if inpututil.IsKeyJustPressed(ebiten.KeyEscape) {
 		if _, ok := v.hand.selectedType(); ok {
 			v.hand.deselect()
@@ -369,6 +374,10 @@ func (v *boardView) update() (sceneID, error) {
 		}
 	}
 	if (v.hoverKind == hoverOpen || v.hoverKind == hoverUpgrade || v.hoverKind == hoverBuildOver) && selected {
+		if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) && v.hoverKind == hoverUpgrade && v.offersChoice(v.hovered, t) {
+			v.choose = workshopChoice{open: true, at: v.hovered}
+			return stay, nil
+		}
 		if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) {
 			finished, climbed := len(v.game.QuestsFinished()), len(v.game.Climbs())
 			if err := v.game.Place(v.hovered, t); err != nil {
@@ -622,7 +631,10 @@ func (v *boardView) Draw(screen *ebiten.Image) {
 			strokePath(screen, hexTopPath(cx, cy, l.size-2*px, tileSquash), float32(4*px), colorHighlight)
 		}
 		label, detail = "Upgrade to "+strings.ToLower(core.UpgradeName(t)), withClimbs("Costs "+core.UpgradeCost(t).String(), v.previewClimbs)
-		if v.playErr != nil {
+		switch {
+		case v.offersChoice(v.hovered, t):
+			label, detail = "Build a workshop", sawmillNote()
+		case v.playErr != nil:
 			label, detail = "Can't upgrade to "+strings.ToLower(core.UpgradeName(t))+" here", v.whyNot(v.hovered, t, v.playErr)
 		}
 	case hoverBuildOver:
@@ -653,6 +665,7 @@ func (v *boardView) Draw(screen *ebiten.Image) {
 	}
 	v.drawRoundPanel(screen)
 	v.drawQuestPanel(screen)
+	v.drawChoice(screen)
 	if v.replay != nil {
 		v.drawReplay(screen)
 	} else {
@@ -821,7 +834,7 @@ func (v *boardView) groupLabel(b *core.Board, h core.Hex, group []core.Hex) (lab
 		label += "  ·  " + plural(s.TilePoints, "point") + " a tile"
 		if next, ok := s.Rank.Next(); ok {
 			detail += "\nNext: " + strings.ToLower(next.String()) + ", with " + next.Reach()
-			if needs := next.NewNeeds(); len(needs) > 0 {
+			if needs := b.RankNeeds(next); len(needs) > 0 {
 				var names []string
 				for _, r := range needs {
 					names = append(names, r.String())
