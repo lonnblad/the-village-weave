@@ -4,6 +4,7 @@ go_library(
     name = "core",
     srcs = [
         "board.go",
+        "check.go",
         "economy.go",
         "game.go",
         "harbour.go",

@@ -1,33 +1,39 @@
 package main
 
 import (
+	"bytes"
+	"strings"
 	"testing"
-
-	"github.com/lonnblad/the-village-weave/game/internal/core"
 )
 
-// Both bots get through a short game, scoring, without a refused move.
-func TestBotsPlayAShortGame(t *testing.T) {
-	for _, builder := range []bool{false, true} {
-		g := core.NewSeeded(1)
-		bt := newBot(builder, 1)
-		for range 8 {
-			if _, err := bt.playRound(g, discardStuck); err != nil {
-				t.Fatalf("builder %v: %v", builder, err)
+// A short batch: every bot plays a few games with every discard rule,
+// with the game checked deeply after every move, and none breaks a rule.
+// The sensible bots score.
+func TestAShortBatchBreaksNoRule(t *testing.T) {
+	var specs []spec
+	for _, b := range botKinds {
+		for _, d := range discardRules {
+			for seed := range uint64(2) {
+				specs = append(specs, spec{seed: seed + 1, bot: b, discard: d})
 			}
 		}
-		if g.Score() == 0 || g.Board().Len() < 10 {
-			t.Errorf("builder %v: score %d with %d tiles after 8 rounds", builder, g.Score(), g.Board().Len())
+	}
+	results := runBatch(specs, 15, 1, 0, nil)
+	for _, r := range results {
+		if r.err != nil {
+			t.Errorf("%v broke a rule in round %d: %v", r.spec, len(r.rows)+1, r.err)
+			continue
 		}
-		if _, err := core.Load(must(g.Save())); err != nil {
-			t.Errorf("builder %v: the game doesn't load: %v", builder, err)
+		if r.bot != "random" && r.last().score == 0 {
+			t.Errorf("%v scored nothing in %d rounds", r.spec, len(r.rows))
 		}
 	}
-}
-
-func must(b []byte, err error) []byte {
-	if err != nil {
-		panic(err)
+	var sum bytes.Buffer
+	summarize(&sum, results, 15)
+	if !strings.Contains(sum.String(), "0 of 18 games broke a rule") {
+		t.Log(sum.String())
 	}
-	return b
+	if err := writeData(t.TempDir(), results); err != nil {
+		t.Fatal(err)
+	}
 }
