@@ -41,6 +41,7 @@ func TestRules(t *testing.T) {
 type world struct {
 	board *Board
 	at    map[string]Hex
+	game  *Game // for the steps about orders and quests, playing on board
 }
 
 func (w *world) steps(sc *godog.ScenarioContext) {
@@ -70,6 +71,7 @@ func (w *world) steps(sc *godog.ScenarioContext) {
 	})
 	sc.Step(`^only a city may be placed at (\w+)$`, func(n string) error { return w.check(n, "is harbour water", true, w.board.IsHarbourWater) })
 	sc.Step(`^(\w+) has a harbour at (\w+(?:(?:, | and )\w+)*)$`, w.hasHarbour)
+	w.questSteps(sc)
 	sc.Step(`^(\w+) works no other land$`, func(n string) error { return w.works(n, "") })
 }
 
@@ -160,6 +162,9 @@ func (w *world) do(name string, f func(Hex)) error {
 	h, err := w.hex(name)
 	if err == nil {
 		f(h)
+		if w.game != nil {
+			w.game.checkQuests()
+		}
 	}
 	return err
 }
@@ -344,4 +349,142 @@ func (w *world) canalRuns(name, from, to string) error {
 		return fmt.Errorf("%s's canal runs from %s to %s", name, got[0], got[1])
 	}
 	return nil
+}
+
+// questSteps are the steps about orders and land quests, played on the
+// board as a game with an empty store.
+func (w *world) questSteps(sc *godog.ScenarioContext) {
+	sc.Step(`^an order from (\w+) for (.+), paying (.+) and (\d+) points, due in (\d+) rounds?$`,
+		func(from, want, pays string, points, due int) error {
+			h, err := w.hex(from)
+			if err != nil {
+				return err
+			}
+			g := w.playing()
+			g.qs.order = &Order{From: h, Want: goodsNamed(want), Pays: goodsNamed(pays), Points: points, Due: g.round + due - 1}
+			return nil
+		})
+	sc.Step(`^a quest to grow (\w+) into a stand of (\d+), paying (.+) and (\d+) points, due in (\d+) rounds?$`,
+		func(at string, size int, pays string, points, due int) error {
+			h, err := w.hex(at)
+			if err != nil {
+				return err
+			}
+			g := w.playing()
+			t, _ := w.board.At(h)
+			g.qs.quests = append(g.qs.quests, Quest{Kind: QuestStand, At: h, Land: t, Size: size, Pays: goodsNamed(pays), Points: points, Due: g.round + due - 1})
+			return nil
+		})
+	sc.Step(`^a quest to grow the settlement at (\w+), paying (.+) and (\d+) points, due in (\d+) rounds?$`,
+		func(at, pays string, points, due int) error {
+			h, err := w.hex(at)
+			if err != nil {
+				return err
+			}
+			g := w.playing()
+			s, _ := w.board.SettlementAt(h)
+			q := Quest{Kind: QuestGrow, At: h, Pays: goodsNamed(pays), Points: points, Due: g.round + due - 1}
+			if s.Level == "Hamlet" {
+				q.Tiles = 3
+			} else {
+				q.Centres = s.Centres + 1
+			}
+			g.qs.quests = append(g.qs.quests, q)
+			return nil
+		})
+	sc.Step(`^the store has (.+)$`, func(goods string) { w.playing().store = goodsNamed(goods) })
+	sc.Step(`^the store holds (.+)$`, func(goods string) error {
+		if got, want := w.playing().store, goodsNamed(goods); got != want {
+			return fmt.Errorf("the store holds %v, not %v", got, want)
+		}
+		return nil
+	})
+	sc.Step(`^the score is (\d+)$`, func(n int) error {
+		if got := w.playing().score; got != n {
+			return fmt.Errorf("the score is %d, not %d", got, n)
+		}
+		return nil
+	})
+	sc.Step(`^the order is delivered$`, func() error { return w.playing().Deliver() })
+	sc.Step(`^the order can't be delivered yet$`, func() error {
+		if err := w.playing().CanDeliver(); err != ErrCantDeliver {
+			return fmt.Errorf("delivering it: %v, want %v", err, ErrCantDeliver)
+		}
+		return nil
+	})
+	sc.Step(`^the order is still open$`, func() error {
+		if _, ok := w.playing().Order(); !ok {
+			return fmt.Errorf("there is no order")
+		}
+		return nil
+	})
+	sc.Step(`^there is no order$`, func() error {
+		if o, ok := w.playing().Order(); ok {
+			return fmt.Errorf("there is an order, for %v", o.Want)
+		}
+		return nil
+	})
+	sc.Step(`^(\d+) rounds? pass(?:es)?$`, func(n int) {
+		g := w.playing()
+		for range n {
+			g.round++
+			g.lapse()
+		}
+	})
+	sc.Step(`^the quest at (\w+) is (done|still open)$`, func(at, state string) error {
+		h, err := w.hex(at)
+		if err != nil {
+			return err
+		}
+		g := w.playing()
+		open := slices.ContainsFunc(g.qs.quests, func(q Quest) bool { return q.At == h })
+		done := slices.ContainsFunc(g.qs.finished, func(q Quest) bool { return q.At == h })
+		switch {
+		case state == "done" && !done:
+			return fmt.Errorf("the quest at %s isn't done (open: %v)", at, open)
+		case state == "still open" && !open:
+			return fmt.Errorf("the quest at %s isn't open (done: %v)", at, done)
+		}
+		return nil
+	})
+	sc.Step(`^there is no quest at (\w+)$`, func(at string) error {
+		h, err := w.hex(at)
+		if err != nil {
+			return err
+		}
+		if slices.ContainsFunc(w.playing().qs.quests, func(q Quest) bool { return q.At == h }) {
+			return fmt.Errorf("there is a quest at %s", at)
+		}
+		return nil
+	})
+}
+
+// playing returns the game played on the scenario's board, with an empty
+// store, starting it if need be.
+func (w *world) playing() *Game {
+	if w.game == nil {
+		w.game = NewSeeded(1)
+		w.game.board = w.board
+		w.game.store = Goods{}
+	}
+	return w.game
+}
+
+// goodsNamed reads goods written out: "6 charcoal", "3 stone and 2 flour"
+// or "nothing".
+func goodsNamed(s string) Goods {
+	var g Goods
+	for _, part := range strings.Split(strings.ReplaceAll(s, " and ", ", "), ", ") {
+		var n int
+		var name string
+		if _, err := fmt.Sscanf(part, "%d %s", &n, &name); err != nil {
+			continue
+		}
+		for _, r := range Resources() {
+			if r.String() == name {
+				g[r] += n
+			}
+		}
+	}
+	return g
 }

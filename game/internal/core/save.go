@@ -8,9 +8,14 @@ import (
 )
 
 // saveVersion is the version of the save format written by Game.Save.
-// Version 2 saves are played by the rules before windmills and kilns moved
-// onto worked land (see Game.rules), and are written back as version 2.
-const saveVersion = 3
+// Older saves are played by the rules of their time (see Game.rules) and
+// written back as they were: version 2 from before windmills and kilns
+// moved onto worked land, version 3 from before orders and quests, and
+// version 4 from before orders took in the store.
+const saveVersion = 5
+
+// saveVersions maps each version of the save format to its rules.
+var saveVersions = map[int]int{2: rulesHomeUpgrades, 3: rulesWorkedUpgrades, 4: rulesQuests, saveVersion: rulesStoreOrders}
 
 // savedGame is a game as written to a save file: its seed and every move,
 // so loading replays it exactly, plus the round and score to show without
@@ -23,10 +28,12 @@ type savedGame struct {
 	Actions []savedAction `json:"actions"`
 }
 
-// savedAction is a card played ({"play":"Grain","q":1,"r":0}) or the end of
-// a round ({"end":true,"discard":["City"]}).
+// savedAction is a card played ({"play":"Grain","q":1,"r":0}), an order
+// delivered ({"deliver":true}) or the end of a round
+// ({"end":true,"discard":["City"]}).
 type savedAction struct {
 	Play    string   `json:"play,omitempty"`
+	Deliver bool     `json:"deliver,omitempty"`
 	Q       int      `json:"q,omitempty"`
 	R       int      `json:"r,omitempty"`
 	End     bool     `json:"end,omitempty"`
@@ -46,11 +53,15 @@ func (g *Game) Save() ([]byte, error) {
 		Score:   g.score,
 		Actions: make([]savedAction, 0, len(g.log)),
 	}
-	if g.rules == rulesHomeUpgrades {
-		s.Version = 2
+	for v, rules := range saveVersions {
+		if rules == g.rules {
+			s.Version = v
+		}
 	}
 	for _, a := range g.log {
-		if a.End {
+		if a.Deliver {
+			s.Actions = append(s.Actions, savedAction{Deliver: true})
+		} else if a.End {
 			sa := savedAction{End: true}
 			for _, t := range a.Discard {
 				sa.Discard = append(sa.Discard, t.String())
@@ -83,7 +94,7 @@ func readSave(data []byte) (savedGame, error) {
 	if err := json.Unmarshal(data, &s); err != nil {
 		return s, fmt.Errorf("%w: %v", ErrBadSave, err)
 	}
-	if s.Version != saveVersion && s.Version != 2 {
+	if _, ok := saveVersions[s.Version]; !ok {
 		return s, fmt.Errorf("%w: version %d", ErrBadSave, s.Version)
 	}
 	return s, nil
@@ -100,12 +111,12 @@ func Load(data []byte) (*Game, error) {
 		return nil, fmt.Errorf("%w: seed %q", ErrBadSave, s.Seed)
 	}
 	g := NewSeeded(seed)
-	if s.Version == 2 {
-		g.setRules(rulesHomeUpgrades)
-	}
+	g.setRules(saveVersions[s.Version])
 	for i, sa := range s.Actions {
-		a := Action{End: sa.End, At: Hex{sa.Q, sa.R}}
-		if sa.End {
+		a := Action{End: sa.End, Deliver: sa.Deliver, At: Hex{sa.Q, sa.R}}
+		switch {
+		case sa.Deliver:
+		case sa.End:
 			for _, name := range sa.Discard {
 				t, err := tileNamed(name)
 				if err != nil {
@@ -113,8 +124,10 @@ func Load(data []byte) (*Game, error) {
 				}
 				a.Discard = append(a.Discard, t)
 			}
-		} else if a.Tile, err = tileNamed(sa.Play); err != nil {
-			return nil, err
+		default:
+			if a.Tile, err = tileNamed(sa.Play); err != nil {
+				return nil, err
+			}
 		}
 		if _, err := g.Do(a); err != nil {
 			return nil, fmt.Errorf("%w: move %d: %v", ErrBadSave, i+1, err)

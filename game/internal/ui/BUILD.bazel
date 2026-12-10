@@ -19,6 +19,7 @@ go_library(
         "pause.go",
         "perf.go",
         "props.go",
+        "quests.go",
         "replay.go",
         "saves.go",
         "screenshot.go",
