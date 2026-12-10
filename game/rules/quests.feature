@@ -53,6 +53,9 @@ Feature: Land quests
     Then there is no quest at a
 
   Scenario: A hamlet grows into a village
+    It scores the quest's 20 points, and 10 more for reaching a new rank
+    (see ladder.feature).
+
     Given the board:
       """
       Cc  .x  .y
@@ -62,7 +65,7 @@ Feature: Land quests
     Then the quest at c is still open
     When a city is placed at y
     Then the quest at c is done
-    And the score is 20
+    And the score is 30
 
   Scenario: A village grows into a town
     Given the board:

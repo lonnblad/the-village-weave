@@ -41,11 +41,16 @@ func TestRules(t *testing.T) {
 type world struct {
 	board *Board
 	at    map[string]Hex
-	game  *Game // for the steps about orders and quests, playing on board
+	game  *Game // for the steps about orders, quests and ranks, playing on board
+	rules int   // the rules the game is played by, if not the current ones
 }
 
 func (w *world) steps(sc *godog.ScenarioContext) {
 	sc.Step(`^the old rules, where the croft's own tile is upgraded$`, func() { w.board.homeUpgrades = true })
+	sc.Step(`^the old rules, before the ladder$`, func() {
+		w.rules = rulesStoreOrders
+		w.board.oldPoints = true
+	})
 	sc.Step(`^the board:$`, w.setUp)
 	sc.Step(`^a city is built over (\w+)$`, func(n string) error { return w.do(n, func(h Hex) { w.board.BuildOver(h, City) }) })
 	sc.Step(`^(?:a |an )?(forest|field|mountain|city) is placed at (\w+)$`, func(kind, n string) error {
@@ -72,6 +77,7 @@ func (w *world) steps(sc *godog.ScenarioContext) {
 	sc.Step(`^only a city may be placed at (\w+)$`, func(n string) error { return w.check(n, "is harbour water", true, w.board.IsHarbourWater) })
 	sc.Step(`^(\w+) has a harbour at (\w+(?:(?:, | and )\w+)*)$`, w.hasHarbour)
 	w.questSteps(sc)
+	w.ladderSteps(sc)
 	sc.Step(`^(\w+) works no other land$`, func(n string) error { return w.works(n, "") })
 }
 
@@ -142,6 +148,8 @@ func (w *world) setUp(doc *godog.DocString) error {
 		}
 		w.board.Upgrade(h)
 	}
+	// The game played on the board: what is on it already has been paid for.
+	w.playing().notePaid()
 	return nil
 }
 
@@ -163,7 +171,7 @@ func (w *world) do(name string, f func(Hex)) error {
 	if err == nil {
 		f(h)
 		if w.game != nil {
-			w.game.checkQuests()
+			w.game.checkBoard()
 		}
 	}
 	return err
@@ -466,6 +474,9 @@ func (w *world) playing() *Game {
 		w.game = NewSeeded(1)
 		w.game.board = w.board
 		w.game.store = Goods{}
+		if w.rules != 0 {
+			w.game.rules = w.rules
+		}
 	}
 	return w.game
 }
@@ -487,4 +498,33 @@ func goodsNamed(s string) Goods {
 		}
 	}
 	return g
+}
+
+// ladderSteps are the steps about settlements' ranks.
+func (w *world) ladderSteps(sc *godog.ScenarioContext) {
+	settlement := func(at string) (Settlement, error) {
+		h, err := w.hex(at)
+		if err != nil {
+			return Settlement{}, err
+		}
+		s, ok := w.board.SettlementAt(h)
+		if !ok {
+			return s, fmt.Errorf("%s is not a city tile", at)
+		}
+		return s, nil
+	}
+	sc.Step(`^the settlement at (\w+) is an? (hamlet|village|market town|town|city|royal city)$`, func(at, rank string) error {
+		s, err := settlement(at)
+		if err == nil && !strings.EqualFold(s.Level, rank) {
+			err = fmt.Errorf("the settlement at %s is a %s", at, strings.ToLower(s.Level))
+		}
+		return err
+	})
+	sc.Step(`^each tile of the settlement at (\w+) scores (\d+) points? a round$`, func(at string, n int) error {
+		s, err := settlement(at)
+		if err == nil && w.board.TilePoints(s) != n {
+			err = fmt.Errorf("each tile of the %s scores %d", strings.ToLower(s.Level), w.board.TilePoints(s))
+		}
+		return err
+	})
 }

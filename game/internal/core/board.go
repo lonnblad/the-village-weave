@@ -28,6 +28,9 @@ type Board struct {
 	// the current rules an upgraded tile is always a workshop, worked by a
 	// croft beside it, even when a city grows up next to it.
 	homeUpgrades bool
+	// oldPoints is set for games from before the rank ladder, where a city
+	// tile scored 1 + its settlement's town centres, whatever its rank.
+	oldPoints bool
 	// canals are the tiles with a canal through them, laid where land
 	// would have shut a harbour off from the sea (see harbour.go).
 	canals map[Hex]CanalWay
@@ -199,6 +202,7 @@ func (b *Board) Clone() *Board {
 		upgraded:     maps.Clone(b.upgraded),
 		canals:       maps.Clone(b.canals),
 		homeUpgrades: b.homeUpgrades,
+		oldPoints:    b.oldPoints,
 		roads:        maps.Clone(b.roads),
 		linked:       maps.Clone(b.linked),
 	}

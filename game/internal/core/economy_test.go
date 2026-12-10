@@ -117,9 +117,25 @@ func TestAQuarryWorksOnlyItsOwnMountain(t *testing.T) {
 }
 
 func TestEveryCentreAddsAPointPerTile(t *testing.T) {
-	for centres, want := range []int{1, 2, 3, 4, 5} {
-		if got := levelPoints(centres); got != want {
-			t.Errorf("%d centres: %d points per tile, want %d", centres, got, want)
+	b := NewBoard()
+	for _, c := range []struct {
+		s         Settlement
+		now, then int
+	}{
+		{Settlement{Rank: RankHamlet}, 1, 1},
+		{Settlement{Rank: RankVillage}, 1, 1},
+		{Settlement{Rank: RankMarketTown, Centres: 1}, 3, 2},
+		{Settlement{Rank: RankTown, Centres: 3}, 6, 4},
+		{Settlement{Rank: RankCity, Centres: 5}, 9, 6},
+		{Settlement{Rank: RankRoyalCity, Centres: 7}, 13, 8},
+	} {
+		b.oldPoints = false
+		if got := b.TilePoints(c.s); got != c.now {
+			t.Errorf("%v: %d points per tile, want %d", c.s, got, c.now)
+		}
+		b.oldPoints = true
+		if got := b.TilePoints(c.s); got != c.then {
+			t.Errorf("%v, before the ladder: %d points per tile, want %d", c.s, got, c.then)
 		}
 	}
 }

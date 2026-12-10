@@ -151,6 +151,10 @@ type Game struct {
 	// numbers of their own, so the cards drawn don't depend on them.
 	qs   questState
 	qrng *rand.Rand
+	// paid is the highest rank each settlement has been paid a reward
+	// for, by its oldest city tile, and climbs the rewards paid so far.
+	paid   map[Hex]Rank
+	climbs []Climb
 	// rules is the version of the rules the game is played by: games saved
 	// before a rule changed keep the old one, so they still load.
 	rules int
@@ -168,7 +172,10 @@ const (
 	rulesQuests = 3
 	// rulesStoreOrders: an order's size also takes in what the store holds.
 	rulesStoreOrders = 4
-	currentRules     = rulesStoreOrders
+	// rulesLadder: a settlement's rank sets its points, and climbing a rank
+	// pays a reward (see ladder.go).
+	rulesLadder  = 5
+	currentRules = rulesLadder
 )
 
 // Action is one move in a game: a card played, or the end of a round.
@@ -195,6 +202,7 @@ func NewSeeded(seed uint64) *Game {
 		qs:    questState{nextOrder: firstOrder, nextQuest: firstQuest},
 		qrng:  rand.New(rand.NewPCG(seed, 0x51ed270b27a1f3c5)),
 		rules: currentRules,
+		paid:  map[Hex]Rank{},
 	}
 }
 
@@ -210,6 +218,7 @@ func (g *Game) Restart() *Game {
 func (g *Game) setRules(rules int) {
 	g.rules = rules
 	g.board.homeUpgrades = rules == rulesHomeUpgrades
+	g.board.oldPoints = rules < rulesLadder
 }
 
 // CanUndo reports whether there is a move to undo: a card played this
@@ -416,9 +425,7 @@ func (g *Game) Place(h Hex, t TileType) error {
 	g.play(g.board, h, t)
 	g.hand = slices.Delete(g.hand, i, i+1)
 	g.log = append(g.log, Action{At: h, Tile: t})
-	if g.rules >= rulesQuests {
-		g.checkQuests()
-	}
+	g.checkBoard()
 	return nil
 }
 

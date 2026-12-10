@@ -40,6 +40,7 @@ Setting up:
 
 - `Given the board:` followed by a drawn board
 - `Given the old rules, where the croft's own tile is upgraded` (before the board)
+- `Given the old rules, before the ladder` (before the board)
 
 Changing the board:
 
@@ -71,5 +72,11 @@ store; goods are written like `6 charcoal` or `3 stone and 2 flour`):
 - `Then the store holds 2 charcoal and 3 stone`, `Then the score is 20`
 - `Then the order can't be delivered yet`, `Then the order is still open`, `Then there is no order`
 - `Then the quest at a is done`, `Then the quest at a is still open`, `Then there is no quest at a`
+
+Ranks (the board is played as a game too, and what is on it at the start
+counts as paid for):
+
+- `Then the settlement at c is a village` (also `a hamlet`, `a market town`, `a town`, `a city`, `a royal city`)
+- `Then each tile of the settlement at c scores 3 points a round`
 
 New steps go in `game/internal/core/rules_test.go`.
