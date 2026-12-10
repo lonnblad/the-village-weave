@@ -211,6 +211,7 @@ var resourceColors = [...]color.RGBA{
 	core.ResStone:    {0xb5, 0xac, 0xa2, 0xff},
 	core.ResFlour:    {0xf6, 0xf1, 0xe4, 0xff},
 	core.ResCharcoal: {0x3b, 0x32, 0x28, 0xff},
+	core.ResPlanks:   {0xc8, 0x8f, 0x52, 0xff},
 }
 
 // drawCostChips draws a cost as a row of resource chips, each a colored

@@ -28,10 +28,11 @@ use to refer to it:
 | `C` | city |
 | `K` | a forest upgraded to a charcoal kiln |
 | `W` | a field upgraded to a windmill |
+| `S` | a forest upgraded to a sawmill |
 | `.` | an empty spot, to place a tile on later |
 
 Tiles are placed in reading order (which is also how old they are), then
-the `K` and `W` tiles are upgraded. As in the game, only land a croft
+the `K`, `W` and `S` tiles are upgraded. As in the game, only land a croft
 works can be upgraded.
 
 ## Steps
@@ -41,6 +42,7 @@ Setting up:
 - `Given the board:` followed by a drawn board
 - `Given the old rules, where the croft's own tile is upgraded` (before the board)
 - `Given the old rules, before the ladder` (before the board)
+- `Given the old rules, before sawmills` (before the board)
 
 Changing the board:
 
@@ -50,9 +52,11 @@ Changing the board:
 
 Checking it:
 
-- `Then a is a croft` (also `a quarry`, `a windmill`, `a charcoal kiln`): its homestead
+- `Then a is a croft` (also `a quarry`, `a windmill`, `a charcoal kiln`, `a sawmill`): its homestead
 - `Then b is not a homestead`
-- `Then b is a charcoal kiln worked by a` (also `a windmill`): a workshop
+- `Then b is a charcoal kiln worked by a` (also `a windmill`, `a sawmill`): a workshop
+- `Then b yields 2 planks and 1 wood`
+- `Then a sawmill can be built at b`, `Then a sawmill can't be built at a`
 - `Then a works b and c`, `Then a works no other land`
 - `Then nobody works d`
 - `Then c can become a town centre`, `Then c can't become a town centre`
@@ -78,5 +82,6 @@ counts as paid for):
 
 - `Then the settlement at c is a village` (also `a hamlet`, `a market town`, `a town`, `a city`, `a royal city`)
 - `Then each tile of the settlement at c scores 3 points a round`
+- `Then the settlement at c needs 1 flour and 1 planks a round besides its houses' needs`
 
 New steps go in `game/internal/core/rules_test.go`.

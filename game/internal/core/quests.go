@@ -232,6 +232,9 @@ func (g *Game) newOrder() (Order, bool) {
 	pay := Resource(0)
 	first := true
 	for _, r := range Resources() {
+		if r == ResPlanks && g.rules < rulesSawmill {
+			continue // not a resource then
+		}
 		if r != want && (first || g.store[r] < g.store[pay]) {
 			pay, first = r, false
 		}

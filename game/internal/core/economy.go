@@ -30,10 +30,11 @@ const (
 	ResStone
 	ResFlour
 	ResCharcoal
+	ResPlanks
 	numResources
 )
 
-var resourceNames = [...]string{"grain", "wood", "stone", "flour", "charcoal"}
+var resourceNames = [...]string{"grain", "wood", "stone", "flour", "charcoal", "planks"}
 
 func (r Resource) String() string { return resourceNames[r] }
 
@@ -256,7 +257,8 @@ func (b *Board) settleWork() {
 // yield returns what the land tile at h produces each round. Only worked
 // land yields: a homestead's own tile 2, and the tiles it also works 1
 // (forests one more, as wood both builds and keeps the houses). A windmill
-// grinds its grain to flour and a charcoal kiln burns its wood to charcoal:
+// grinds its grain to flour and a charcoal kiln burns its wood to charcoal,
+// and a sawmill saws planks and sends a little wood on as it is:
 // on the croft's land, or (in games under the old rules) on its own tile.
 func (b *Board) yield(h Hex, homes map[Hex]Homestead, worked map[Hex]Hex) Goods {
 	t, ok := b.tiles[h]
@@ -275,10 +277,12 @@ func (b *Board) yield(h Hex, homes map[Hex]Homestead, worked map[Hex]Hex) Goods 
 		return Goods{}
 	}
 	if b.upgraded[h] {
-		switch t {
-		case Grain:
+		switch {
+		case t == Grain:
 			return one(ResFlour, 3)
-		case Forest:
+		case t == Forest && b.sawmills[h]:
+			return Goods{ResPlanks: 2, ResWood: 1}
+		case t == Forest:
 			return one(ResCharcoal, 3)
 		}
 	}
@@ -295,14 +299,18 @@ func (b *Board) yield(h Hex, homes map[Hex]Homestead, worked map[Hex]Hex) Goods 
 
 // needs returns what a settlement of the given size needs each round,
 // in whole units: every house (city tile) needs a grain and a wood, and in
-// a village a stone as well; every town centre needs a flour, and once
-// there are two or more, a charcoal too.
-func needs(tiles, centres int) Goods {
+// a village a stone as well; every town centre needs a flour and a plank
+// (not in games from before sawmills: planks is false), and once there are
+// two or more, a charcoal too.
+func needs(tiles, centres int, planks bool) Goods {
 	g := Goods{ResGrain: tiles, ResWood: tiles}
 	if tiles >= 3 {
 		g[ResStone] = tiles
 	}
 	g[ResFlour] = centres
+	if planks {
+		g[ResPlanks] = centres
+	}
 	if centres >= 2 {
 		g[ResCharcoal] = centres
 	}
@@ -415,7 +423,7 @@ func (b *Board) economy() Economy {
 		for _, h := range s.Tiles {
 			group[h] = i
 		}
-		e.Settlements[i].Need = needs(len(s.Tiles), s.Centres)
+		e.Settlements[i].Need = needs(len(s.Tiles), s.Centres, !b.noPlanks)
 		e.Settlements[i].TilePoints = b.TilePoints(s.Settlement)
 	}
 

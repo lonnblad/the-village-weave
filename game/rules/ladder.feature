@@ -6,7 +6,7 @@ Feature: The rank ladder
   | Rank        | Reached with                     | New need | Points a tile  |
   | Hamlet      | one or two city tiles            | grain, wood | 1 + centres |
   | Village     | three city tiles                 | stone    | 1 + centres    |
-  | Market town | a town centre                    | flour    | 2 + centres    |
+  | Market town | a town centre                    | flour, planks | 2 + centres |
   | Town        | a town of two centres            | charcoal | 3 + centres    |
   | City        | a town of four centres           |          | 4 + centres    |
   | Royal city  | a town of seven centres          |          | 6 + centres    |
@@ -19,7 +19,7 @@ Feature: The rank ladder
 
   | Rank        | Reward                  |
   | Village     | 10 points and 3 stone    |
-  | Market town | 20 points and 3 flour    |
+  | Market town | 20 points, 3 flour and 3 planks |
   | Town        | 30 points and 4 charcoal |
   | City        | 50 points and 6 flour    |
   | Royal city  | 80 points and 8 charcoal |
@@ -86,7 +86,7 @@ Feature: The rank ladder
       """
     When c is upgraded
     Then the score is 20
-    And the store holds 3 flour
+    And the store holds 3 flour and 3 planks
 
   Scenario: Settlements growing together don't pay a rank twice
     Both are villages already, so joining them pays nothing.

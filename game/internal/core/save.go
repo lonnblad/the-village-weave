@@ -12,11 +12,11 @@ import (
 // written back as they were: version 2 from before windmills and kilns
 // moved onto worked land, version 3 from before orders and quests, and
 // version 4 from before orders took in the store, and version 5 from before
-// the rank ladder.
-const saveVersion = 6
+// the rank ladder, and version 6 from before sawmills.
+const saveVersion = 7
 
 // saveVersions maps each version of the save format to its rules.
-var saveVersions = map[int]int{2: rulesHomeUpgrades, 3: rulesWorkedUpgrades, 4: rulesQuests, 5: rulesStoreOrders, saveVersion: rulesLadder}
+var saveVersions = map[int]int{2: rulesHomeUpgrades, 3: rulesWorkedUpgrades, 4: rulesQuests, 5: rulesStoreOrders, 6: rulesLadder, saveVersion: rulesSawmill}
 
 // savedGame is a game as written to a save file: its seed and every move,
 // so loading replays it exactly, plus the round and score to show without
@@ -35,6 +35,7 @@ type savedGame struct {
 type savedAction struct {
 	Play    string   `json:"play,omitempty"`
 	Deliver bool     `json:"deliver,omitempty"`
+	Sawmill bool     `json:"sawmill,omitempty"`
 	Q       int      `json:"q,omitempty"`
 	R       int      `json:"r,omitempty"`
 	End     bool     `json:"end,omitempty"`
@@ -69,7 +70,7 @@ func (g *Game) Save() ([]byte, error) {
 			}
 			s.Actions = append(s.Actions, sa)
 		} else {
-			s.Actions = append(s.Actions, savedAction{Play: a.Tile.String(), Q: a.At.Q, R: a.At.R})
+			s.Actions = append(s.Actions, savedAction{Play: a.Tile.String(), Sawmill: a.Sawmill, Q: a.At.Q, R: a.At.R})
 		}
 	}
 	return json.MarshalIndent(s, "", "  ")
@@ -114,7 +115,7 @@ func Load(data []byte) (*Game, error) {
 	g := NewSeeded(seed)
 	g.setRules(saveVersions[s.Version])
 	for i, sa := range s.Actions {
-		a := Action{End: sa.End, Deliver: sa.Deliver, At: Hex{sa.Q, sa.R}}
+		a := Action{End: sa.End, Deliver: sa.Deliver, Sawmill: sa.Sawmill, At: Hex{sa.Q, sa.R}}
 		switch {
 		case sa.Deliver:
 		case sa.End:

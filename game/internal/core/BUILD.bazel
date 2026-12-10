@@ -13,6 +13,7 @@ go_library(
         "quests.go",
         "roads.go",
         "save.go",
+        "sawmill.go",
         "tile.go",
         "town.go",
     ],
@@ -34,6 +35,7 @@ go_test(
         "roads_test.go",
         "rules_test.go",
         "save_test.go",
+        "sawmill_test.go",
         "town_test.go",
     ],
     data = ["//game/rules"],  # keep

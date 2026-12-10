@@ -176,7 +176,7 @@ func TestLandmarksGetTheirPlots(t *testing.T) {
 
 // Nothing the countryside tiles grow may stand on a homestead's ground.
 func TestHomesteadGroundStaysClear(t *testing.T) {
-	for _, trade := range []core.Trade{core.Croft, core.Windmill, core.CharcoalKiln, core.Quarry} {
+	for _, trade := range []core.Trade{core.Croft, core.Windmill, core.CharcoalKiln, core.Sawmill, core.Quarry} {
 		for d := range 6 {
 			c := newTileCtx(core.Hex{}, tileLinks{home: core.Homestead{Trade: trade, Dir: d}})
 			hx, hy := c.homeCenter()

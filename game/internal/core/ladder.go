@@ -61,7 +61,7 @@ var rankInfo = [numRanks]struct {
 }{
 	RankHamlet:     {"one city tile", []Resource{ResGrain, ResWood}, 1, Goods{}, 0},
 	RankVillage:    {"three city tiles", []Resource{ResStone}, 1, one(ResStone, 3), 10},
-	RankMarketTown: {"a town centre", []Resource{ResFlour}, 2, one(ResFlour, 3), 20},
+	RankMarketTown: {"a town centre", []Resource{ResFlour, ResPlanks}, 2, Goods{ResFlour: 3, ResPlanks: 3}, 20},
 	RankTown:       {"a town of two centres", []Resource{ResCharcoal}, 3, one(ResCharcoal, 4), 30},
 	RankCity:       {"a town of four centres", nil, 4, one(ResFlour, 6), 50},
 	RankRoyalCity:  {"a town of seven centres", nil, 6, one(ResCharcoal, 8), 80},
@@ -147,7 +147,7 @@ func (g *Game) climbsOn(b *Board) ([]Climb, map[Hex]Rank) {
 			paid = max(paid, g.paid[h])
 		}
 		for r := paid + 1; r <= s.rank; r++ {
-			goods, points := r.Reward()
+			goods, points := g.rankReward(r)
 			climbs = append(climbs, Climb{At: s.tiles[0], Rank: r, Pays: goods, Points: points})
 		}
 		if r := max(paid, s.rank); r > RankHamlet {
@@ -190,4 +190,24 @@ func settlementsByAge(b *Board) []agedSettlement {
 		out = append(out, agedSettlement{tiles, s.Rank})
 	}
 	return out
+}
+
+// rankReward is what reaching rank r pays in g: the rank's reward, without
+// the planks in games from before sawmills.
+func (g *Game) rankReward(r Rank) (Goods, int) {
+	goods, points := r.Reward()
+	if g.rules < rulesSawmill {
+		goods[ResPlanks] = 0
+	}
+	return goods, points
+}
+
+// RankNeeds lists what a settlement on b needs from rank r on that it
+// didn't before.
+func (b *Board) RankNeeds(r Rank) []Resource {
+	need := r.NewNeeds()
+	if b.noPlanks {
+		need = slices.DeleteFunc(need, func(x Resource) bool { return x == ResPlanks })
+	}
+	return need
 }
