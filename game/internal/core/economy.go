@@ -153,7 +153,7 @@ func (b *Board) settleWork() {
 	croft := func(h Hex) bool {
 		home, ok := homes[h]
 		return ok && (home.Trade == Croft || home.Trade == Farmstead || home.Trade == Forestry ||
-			(b.homeUpgrades && home.Trade != Quarry))
+			(home.Trade == Mine && !b.noMineLand) || (b.homeUpgrades && home.Trade != Quarry))
 	}
 	for t, by := range b.work {
 		_, isHome := homes[t]
@@ -288,8 +288,10 @@ func (b *Board) yield(h Hex, homes map[Hex]Homestead, worked map[Hex]Hex) Goods 
 			return Goods{ResPlanks: 2, ResWood: 1}
 		case t == Forest:
 			return one(ResCharcoal, 3)
-		case t == Mountain:
+		case t == Mountain && b.noMineLand:
 			return one(ResOre, n) // a mine
+		case t == Mountain:
+			return Goods{ResOre: 2, ResStone: 1} // a mine
 		}
 	}
 	switch t {
@@ -298,6 +300,9 @@ func (b *Board) yield(h Hex, homes map[Hex]Homestead, worked map[Hex]Hex) Goods 
 	case Forest:
 		return one(ResWood, n+1)
 	case Mountain:
+		if isWorked && !isHome {
+			return one(ResStone, 2) // dug by a mine
+		}
 		return one(ResStone, n)
 	}
 	return Goods{}

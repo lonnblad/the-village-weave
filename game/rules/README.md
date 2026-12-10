@@ -45,6 +45,7 @@ Setting up:
 - `Given the old rules, before sawmills` (before the board)
 - `Given the old rules, before iron` (before the board)
 - `Given the old rules, before walls` (before the board)
+- `Given the old rules, before mines worked more land` (before the board)
 
 Changing the board:
 

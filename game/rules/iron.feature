@@ -5,7 +5,10 @@ Feature: Iron and tools
   land. The highest ranks need tools and iron too.
 
   - A mine: a mountain card played on a quarry turns it into a mine
-    (costs 2 wood and 2 stone). It digs 2 ore a round instead of 2 stone.
+    (costs 2 wood and 2 stone). It digs 2 ore and 1 stone a round from its
+    own mountain instead of 2 stone, and works one more mountain joined to
+    it, as a croft works its land, which gives 2 stone. A quarry works
+    only its own mountain.
   - An ironworks: a forest card played on a charcoal kiln turns it into an
     ironworks (costs 3 stone and 2 planks). The kiln still burns its 3
     charcoal, and each round the ironworks smelts up to 3 ore with as much
@@ -29,7 +32,28 @@ Feature: Iron and tools
       """
     When a mountain card is played on a
     Then a is a mine
-    And a yields 2 ore
+    And a yields 2 ore and 1 stone
+
+  Scenario: A mine works a second mountain for stone
+    Given the board:
+      """
+      C   Ma  Mb  Mc
+      """
+    Then a works no other land
+    When a mountain card is played on a
+    Then a works b
+    And nobody works c
+    And b yields 2 stone
+
+  Scenario: Before mines worked more land, a mine dug only ore
+    Given the old rules, before mines worked more land
+    And the board:
+      """
+      C   Ma  Mb
+      """
+    When a mountain card is played on a
+    Then a yields 2 ore
+    And a works no other land
 
   Scenario: Only a quarry becomes a mine
     Given the board:

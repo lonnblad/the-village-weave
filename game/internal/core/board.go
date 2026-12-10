@@ -39,6 +39,9 @@ type Board struct {
 	// noIron is set for games from before iron (see iron.go), noWalls for
 	// games from before walls (see walls.go).
 	noIron, noWalls bool
+	// noMineLand is set for games from before mines worked a second
+	// mountain and dug stone too.
+	noMineLand bool
 	// ironworks are the kilns upgraded to ironworks, grown the crofts grown
 	// into farmsteads and forestries.
 	ironworks, grown map[Hex]bool
@@ -238,6 +241,7 @@ func (b *Board) Clone() *Board {
 		sawmills:     maps.Clone(b.sawmills),
 		noIron:       b.noIron,
 		noWalls:      b.noWalls,
+		noMineLand:   b.noMineLand,
 		ironworks:    maps.Clone(b.ironworks),
 		grown:        maps.Clone(b.grown),
 		roads:        maps.Clone(b.roads),

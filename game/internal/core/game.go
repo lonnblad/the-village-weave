@@ -182,8 +182,11 @@ const (
 	rulesIron = 7
 	// rulesWalls: towns keep up palisades and stone walls (see walls.go),
 	// and a smithy forges a tool per town centre (see Board.Forge).
-	rulesWalls   = 8
-	currentRules = rulesWalls
+	rulesWalls = 8
+	// rulesMineLand: a mine digs stone too, and works a second mountain
+	// (see iron.go).
+	rulesMineLand = 9
+	currentRules  = rulesMineLand
 )
 
 // Action is one move in a game: a card played, or the end of a round.
@@ -226,11 +229,17 @@ func (g *Game) Restart() *Game {
 // setRules sets the rules a game is played by, on a fresh board.
 func (g *Game) setRules(rules int) {
 	g.rules = rules
-	g.board.homeUpgrades = rules == rulesHomeUpgrades
-	g.board.oldPoints = rules < rulesLadder
-	g.board.noPlanks = rules < rulesSawmill
-	g.board.noIron = rules < rulesIron
-	g.board.noWalls = rules < rulesWalls
+	g.board.setRules(rules)
+}
+
+// setRules sets the flags for the rules a board is played by.
+func (b *Board) setRules(rules int) {
+	b.homeUpgrades = rules == rulesHomeUpgrades
+	b.oldPoints = rules < rulesLadder
+	b.noPlanks = rules < rulesSawmill
+	b.noIron = rules < rulesIron
+	b.noWalls = rules < rulesWalls
+	b.noMineLand = rules < rulesMineLand
 }
 
 // CanUndo reports whether there is a move to undo: a card played this
