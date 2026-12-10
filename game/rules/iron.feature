@@ -11,7 +11,8 @@ Feature: Iron and tools
     charcoal, and each round the ironworks smelts up to 3 ore with as much
     charcoal from what is left over (the store) into as much iron.
   - A smithy: every town of two centres or more has one. Each round it
-    forges up to 2 iron from the store into as many tools. The ironworks
+    forges up to 1 iron per town centre from the store into as many
+    tools: 2 in a town of two centres, 4 in a city of four. The ironworks
     smelt first, so iron made in a round can be forged the same round.
   - A farmstead or forestry: a field card played on a farm croft's own
     tile, or a forest card on a forest croft's own, grows it (costs 2
@@ -90,6 +91,17 @@ Feature: Iron and tools
     And the store has 3 ore and 3 charcoal
     Then the round turns 3 ore and 3 charcoal into 1 iron and 2 tools
 
+  Scenario: A bigger town's smithy forges more
+    Given a town of 4 centres at t
+    And the store has 9 iron
+    Then the round turns 4 iron into 4 tools
+
+  Scenario: Before walls, a smithy forged 2 tools whatever the town's size
+    Given the old rules, before walls
+    And a town of 4 centres at t
+    And the store has 9 iron
+    Then the round turns 2 iron into 2 tools
+
   Scenario: A croft grows into a farmstead that works more land
     Given the board:
       """
@@ -115,7 +127,7 @@ Feature: Iron and tools
   Scenario: A city needs tools for its town centres
     Given a town of 4 centres at t
     Then the settlement at t is a city
-    And the settlement at t needs 4 flour, 4 charcoal, 4 planks and 4 tools a round besides its houses' needs
+    And the settlement at t needs 4 flour, 4 charcoal, 4 planks, 4 tools and 4 stone (for its wall) a round besides its houses' needs
 
   Scenario: Under the old rules there is no iron
     Games saved before iron keep playing by their rules: no mines,

@@ -12,12 +12,12 @@ import (
 // written back as they were: version 2 from before windmills and kilns
 // moved onto worked land, version 3 from before orders and quests, and
 // version 4 from before orders took in the store, and version 5 from before
-// the rank ladder, version 6 from before sawmills, and version 7 from
-// before iron.
-const saveVersion = 8
+// the rank ladder, version 6 from before sawmills, version 7 from before
+// iron, and version 8 from before walls.
+const saveVersion = 9
 
 // saveVersions maps each version of the save format to its rules.
-var saveVersions = map[int]int{2: rulesHomeUpgrades, 3: rulesWorkedUpgrades, 4: rulesQuests, 5: rulesStoreOrders, 6: rulesLadder, 7: rulesSawmill, saveVersion: rulesIron}
+var saveVersions = map[int]int{2: rulesHomeUpgrades, 3: rulesWorkedUpgrades, 4: rulesQuests, 5: rulesStoreOrders, 6: rulesLadder, 7: rulesSawmill, 8: rulesIron, saveVersion: rulesWalls}
 
 // savedGame is a game as written to a save file: its seed and every move,
 // so loading replays it exactly, plus the round and score to show without

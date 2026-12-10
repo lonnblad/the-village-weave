@@ -311,7 +311,11 @@ func (b *Board) yield(h Hex, homes map[Hex]Homestead, worked map[Hex]Hex) Goods 
 //
 // From a city up, every centre needs a tool as well, and from a royal city
 // up an iron (not in games from before iron: iron is false).
-func needs(tiles, centres int, rank Rank, planks, iron bool) Goods {
+//
+// A town keeps up its palisade with a wood per centre, and from a city up
+// its stone wall with a stone per centre instead (not in games from before
+// walls: walls is false).
+func needs(tiles, centres int, rank Rank, planks, iron, walls bool) Goods {
 	g := Goods{ResGrain: tiles, ResWood: tiles}
 	if tiles >= 3 {
 		g[ResStone] = tiles
@@ -325,6 +329,12 @@ func needs(tiles, centres int, rank Rank, planks, iron bool) Goods {
 	}
 	if iron && rank >= RankRoyalCity {
 		g[ResIron] = centres
+	}
+	switch {
+	case walls && rank >= RankCity:
+		g[ResStone] += centres
+	case walls && rank >= RankTown:
+		g[ResWood] += centres
 	}
 	if centres >= 2 {
 		g[ResCharcoal] = centres
@@ -441,7 +451,7 @@ func (b *Board) economy() Economy {
 		for _, h := range s.Tiles {
 			group[h] = i
 		}
-		e.Settlements[i].Need = needs(len(s.Tiles), s.Centres, s.Rank, !b.noPlanks, !b.noIron)
+		e.Settlements[i].Need = needs(len(s.Tiles), s.Centres, s.Rank, !b.noPlanks, !b.noIron, !b.noWalls)
 		e.Settlements[i].TilePoints = b.TilePoints(s.Settlement)
 	}
 

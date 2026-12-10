@@ -36,6 +36,7 @@ go_library(
         "tile_town.go",
         "tile_townshape.go",
         "tile_village.go",
+        "tile_walls.go",
         "tilerender.go",
         "turn.go",
         "workshop_choice.go",

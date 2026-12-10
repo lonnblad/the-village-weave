@@ -115,6 +115,11 @@ type tileLinks struct {
 	// shops[d] is true on a croft when the neighbor in direction d is a
 	// windmill or kiln it works: a path leads there from its yard.
 	shops [6]bool
+	// rampart is what a city tile's settlement has round it (see
+	// tile_walls.go); waterGate[d] on a canal tile is the rampart whose
+	// water gate spans the canal where it leaves a harbour in direction d.
+	rampart   core.Rampart
+	waterGate [6]core.Rampart
 }
 
 // boardFacts is what the tiles need to know about the whole board, worked
@@ -151,6 +156,18 @@ func linksFor(b *core.Board, f boardFacts, h core.Hex) tileLinks {
 			l.shops[d] = true
 		}
 	}
+	if t == core.City {
+		l.rampart = b.RampartAt(h)
+	}
+	nb := h.Neighbors()
+	for d := range 6 {
+		if !l.canal[d] || l.near[d] != 0 || !b.IsHarbourWater(nb[d]) {
+			continue
+		}
+		for _, x := range nb[d].Neighbors() { // the town round the harbour
+			l.waterGate[d] = max(l.waterGate[d], b.RampartAt(x))
+		}
+	}
 	return l
 }
 
@@ -169,6 +186,7 @@ func (l tileLinks) rotated(k int) tileLinks {
 		out.wall[e], out.wallNear[e] = l.wall[d], l.wallNear[d]
 		out.shops[e] = l.shops[d]
 		out.canal[e] = l.canal[d]
+		out.waterGate[e] = l.waterGate[d]
 		out.way.Road[e], out.way.Path[e] = l.way.Road[d], l.way.Path[d]
 	}
 	out.home.Dir = (l.home.Dir + k) % 6
@@ -637,8 +655,13 @@ func (tr *tileRenderer) render(t core.TileType, seed uint64, ctx tileCtx, res fl
 
 	// Standing objects, back to front, on their own layer.
 	propsImg := ebiten.NewImage(w, h)
+	pp := pen{dst: propsImg, ox: cx, oy: cy, u: r, sy: sy, simple: simple}
+	var props []prop
 	if style.objects != nil {
-		props := style.objects(pen{dst: propsImg, ox: cx, oy: cy, u: r, sy: sy, simple: simple}, rand.New(rand.NewPCG(seed, 2)), ctx)
+		props = style.objects(pp, rand.New(rand.NewPCG(seed, 2)), ctx)
+	}
+	props = append(props, rampartProps(pp, ctx)...)
+	if len(props) > 0 {
 		slices.SortStableFunc(props, func(a, b prop) int { return cmp.Compare(a.y, b.y) })
 		for _, pr := range props {
 			pr.draw()

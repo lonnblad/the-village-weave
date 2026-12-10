@@ -148,14 +148,21 @@ func (b *Board) helpersOf(c Hex) int {
 	return HelpersPerHomestead
 }
 
-// Smithies returns how many smithies the board's towns have: one in every
-// town of two centres or more.
-func (b *Board) Smithies() int {
+// Forge returns how much iron the board's smithies forge into tools a
+// round at most: a tool per centre of each town with one (at least
+// ForgePerSmithy). In games from before walls every smithy forged
+// ForgePerSmithy.
+func (b *Board) Forge() int {
 	n := 0
 	for _, t := range b.Towns() {
 		for _, s := range t.Sites {
-			if s.Has(Smithy) {
-				n++
+			if !s.Has(Smithy) {
+				continue
+			}
+			if b.noWalls {
+				n += ForgePerSmithy
+			} else {
+				n += max(ForgePerSmithy, len(t.Centres))
 			}
 		}
 	}
@@ -184,8 +191,8 @@ func (b *Board) runWorks(e *Economy, store Goods) {
 		made[ResCharcoal] -= n
 		made[ResIron] += n
 	}
-	for range b.Smithies() {
-		n := min(ForgePerSmithy, pool[ResIron])
+	if forge := b.Forge(); forge > 0 {
+		n := min(forge, pool[ResIron])
 		pool[ResIron] -= n
 		pool[ResTools] += n
 		made[ResIron] -= n
