@@ -158,6 +158,11 @@ type Game struct {
 	// rules is the version of the rules the game is played by: games saved
 	// before a rule changed keep the old one, so they still load.
 	rules int
+	// reign is how many rounds the game's reign lasts (0: endless),
+	// finalScore its score when it ended, and carriedOn whether the player
+	// carried on past it (see reign.go).
+	reign, finalScore int
+	carriedOn         bool
 }
 
 // Rule versions (see Game.rules).
@@ -195,6 +200,7 @@ type Action struct {
 	Discard []TileType // the cards discarded, when End
 	Deliver bool       // the open order was delivered
 	Sawmill bool       // the forest card built a sawmill at At
+	CarryOn bool       // the game carried on past the end of its reign
 	At      Hex        // where the card went, otherwise
 	Tile    TileType   // the card played, otherwise
 }
@@ -221,7 +227,7 @@ func NewSeeded(seed uint64) *Game {
 // Restart returns the game as it began: same seed, nothing played, so
 // doing its Actions one by one replays it.
 func (g *Game) Restart() *Game {
-	r := NewSeeded(g.seed)
+	r := NewReign(g.seed, g.reign)
 	r.setRules(g.rules)
 	return r
 }
@@ -243,10 +249,11 @@ func (b *Board) setRules(rules int) {
 }
 
 // CanUndo reports whether there is a move to undo: a card played this
-// round. Ending a round can't be undone, as the new cards have been seen.
+// round. Ending a round can't be undone, as the new cards have been seen,
+// nor carrying on past the end of a reign.
 func (g *Game) CanUndo() bool {
 	n := len(g.log)
-	return n > 0 && !g.log[n-1].End
+	return n > 0 && !g.log[n-1].End && !g.log[n-1].CarryOn
 }
 
 // Undo takes back the last card played (see CanUndo), by replaying the
@@ -271,6 +278,12 @@ func (g *Game) Actions() []Action { return slices.Clone(g.log) }
 // Do plays a: a card (see Place), a delivery (see Deliver) or the end of
 // the round (see EndRound, whose outcome it returns).
 func (g *Game) Do(a Action) (Economy, error) {
+	if a.CarryOn {
+		return Economy{}, g.CarryOn()
+	}
+	if g.ReignOver() {
+		return Economy{}, ErrReignOver
+	}
 	if a.End {
 		return g.EndRound(a.Discard...), nil
 	}
@@ -339,6 +352,9 @@ func (g *Game) checkSpot(h Hex) error {
 // A city away from any other founds a hamlet, which costs no stone (see
 // HamletCost).
 func (g *Game) CanPlay(h Hex, t TileType) error {
+	if g.ReignOver() {
+		return ErrReignOver
+	}
 	if g.IsBuildOver(h, t) {
 		return g.checkBuildOver(h)
 	}
@@ -514,11 +530,19 @@ func (g *Game) Preview(h Hex, t TileType) (Economy, Goods) {
 // the hand (one for each type given; types not in the hand are ignored),
 // and the hand is filled up to HandSize again. It returns the round's
 // outcome.
+//
+// Once the reign is over (see ReignOver), it does nothing.
 func (g *Game) EndRound(discard ...TileType) Economy {
+	if g.ReignOver() {
+		return Economy{}
+	}
 	e := g.Economy()
 	g.store = g.store.Add(e.Surplus).Sub(e.Drawn).Add(e.Made)
 	g.score += e.Points
 	g.round++
+	if g.reign > 0 && g.round == g.reign+1 {
+		g.finalScore = g.score
+	}
 	if g.rules >= rulesQuests {
 		g.lapse()
 		g.offer(g.round - 1)

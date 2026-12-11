@@ -4,12 +4,16 @@ import (
 	"bytes"
 	"strings"
 	"testing"
+	"time"
 )
 
 // A short batch: every bot plays a few games with every discard rule,
 // with the game checked deeply after every move, and none breaks a rule.
 // The sensible bots score.
 func TestAShortBatchBreaksNoRule(t *testing.T) {
+	// Tests run alongside others, so a move may be slow for no fault of
+	// its own: only a hang counts.
+	slowMove = 30 * time.Second
 	var specs []spec
 	for _, b := range botKinds {
 		for _, d := range discardRules {

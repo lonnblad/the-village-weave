@@ -59,7 +59,7 @@ func play(s spec, rounds int, deep float64) (res result) {
 	start := time.Now()
 	g := core.NewSeeded(s.seed)
 	bt := newBot(s.bot, s.seed)
-	ck := &checker{deep: deep, rng: rand.New(rand.NewPCG(s.seed, 7))}
+	ck := &checker{deep: deep, slow: slowMove, rng: rand.New(rand.NewPCG(s.seed, 7))}
 	defer func() {
 		if p := recover(); p != nil {
 			res.err = fmt.Errorf("the bot panicked: %v", p)

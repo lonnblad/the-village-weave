@@ -3,6 +3,7 @@
 package ui
 
 import (
+	"math/rand/v2"
 	"time"
 
 	"github.com/hajimehoshi/ebiten/v2"
@@ -30,7 +31,9 @@ const (
 	stay sceneID = iota
 	sceneMenu
 	sceneBoard
-	sceneLoad // the list of saved games
+	sceneLoad    // the list of saved games
+	sceneNewGame // picking a reign's length
+	sceneBest    // the best reigns
 )
 
 // App implements ebiten.Game and switches between scenes.
@@ -71,10 +74,14 @@ func (a *App) Update() error {
 		a.current = newMenu(a.fonts, a.startWith)
 	case sceneLoad:
 		a.current = newLoadMenu(a.fonts, a.startWith)
+	case sceneNewGame:
+		a.current = newGameMenu(a.fonts, a.startWith)
+	case sceneBest:
+		a.current = bestReignsMenu(a.fonts)
 	case sceneBoard:
 		g := a.start
 		if g == nil {
-			g = core.New()
+			g = core.NewReign(rand.Uint64(), 60)
 		}
 		v := newBoardView(a.fonts, g)
 		switch {

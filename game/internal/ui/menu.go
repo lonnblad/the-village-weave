@@ -43,7 +43,8 @@ type menu struct {
 	lake     *lake
 	tiles    *tileRenderer
 	title    string
-	note     string // shown above the items, e.g. when there are none
+	note     string   // shown above the items, e.g. when there are none
+	lines    []string // rows of text above the items (see bestReignsMenu)
 	items    []menuItem
 	compact  bool    // a long list of narrower, wider buttons
 	back     sceneID // where Esc goes
@@ -68,8 +69,9 @@ func newMenu(f *fonts, start startFunc) *menu {
 		}})
 	}
 	m.items = append(m.items, []menuItem{
-		{label: "Play", action: func() (sceneID, error) { start(nil, false); return sceneBoard, nil }},
+		{label: "Play", action: func() (sceneID, error) { return sceneNewGame, nil }},
 		{label: "Load game", action: func() (sceneID, error) { return sceneLoad, nil }},
+		{label: "Best reigns", action: func() (sceneID, error) { return sceneBest, nil }},
 		{label: "Exit", action: func() (sceneID, error) { return stay, ebiten.Termination }},
 	}...)
 	return m
@@ -193,6 +195,11 @@ func (m *menu) Draw(screen *ebiten.Image) {
 		drawCentered(screen, m.note, m.fonts.small, disp.w/2, y-24, colorText)
 	}
 
+	for i, line := range m.lines {
+		x, y, w, h := rectF(m.itemRect(i))
+		strokeRect(screen, x, y, w, h, 1, colorButtonEdge)
+		drawCentered(screen, line, m.fonts.small, x+w/2, y+h/2, colorText)
+	}
 	for i, it := range m.items {
 		fill := colorButton
 		if i == m.selected {
