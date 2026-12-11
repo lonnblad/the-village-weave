@@ -36,22 +36,6 @@ Feature: Windmills and charcoal kilns
     When a city is built over a
     Then b is a charcoal kiln worked by c
 
-  Scenario: When no croft has room, the collier moves in and works the kiln
-    The kiln gets a cottage of its own when a city is beside it. It works
-    only its own tile: the land around it waits for a croft with room.
-
-    Given the board:
-      """
-      C
-        Fa
-          Kb  Fc
-      """
-    And a works b and c
-    When a city is built over a
-    Then b is a charcoal kiln
-    And b works no other land
-    And nobody works c
-
   Scenario: Under the old rules, the croft's own tile became the kiln
     Games saved before windmills and kilns moved onto worked land (version
     2 saves) keep playing by these rules.

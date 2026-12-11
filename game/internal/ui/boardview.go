@@ -89,9 +89,11 @@ type boardView struct {
 	choose workshopChoice
 	// previewClimbs are the ranks the previewed card would pay for.
 	previewClimbs []core.Climb
-	previewAt     core.Hex
-	previewFor    core.TileType
-	playErr       error // why the selected card can't go at the hovered spot
+	// previewMove is what would become of the croft a city is built over.
+	previewMove core.Moved
+	previewAt   core.Hex
+	previewFor  core.TileType
+	playErr     error // why the selected card can't go at the hovered spot
 	// What placing it would lead to, when it can go there.
 	previewEcon  *core.Economy
 	previewStore core.Goods
@@ -390,7 +392,10 @@ func (v *boardView) update() (sceneID, error) {
 		if v.previewAt != v.hovered || v.previewFor != t || !v.previewSet {
 			v.previewAt, v.previewFor, v.previewSet = v.hovered, t, true
 			v.playErr = v.game.CanPlay(v.hovered, t)
-			v.previewClimbs = nil
+			v.previewClimbs, v.previewMove = nil, core.Moved{}
+			if v.hoverKind == hoverBuildOver {
+				v.previewMove = v.game.BuildOverMoves(v.hovered)
+			}
 			if v.playErr == nil {
 				v.previewClimbs = v.game.ClimbsIf(v.hovered, t)
 			}
@@ -642,7 +647,7 @@ func (v *boardView) Draw(screen *ebiten.Image) {
 		land := landName(at)
 		label, detail = "Build the town over this "+land, "Costs "+core.Cost(core.City).String()
 		if home, ok := workAt(v.game.Board(), v.hovered); ok {
-			detail += "  ·  the " + strings.ToLower(home.Trade.String()) + " here goes"
+			detail += "  ·  " + movedNote(home.Trade, v.hovered, v.previewMove)
 		}
 		detail = withClimbs(detail, v.previewClimbs)
 		if v.playErr != nil {
@@ -931,4 +936,19 @@ func abs(n int) int {
 		return -n
 	}
 	return n
+}
+
+// movedNote says what becomes of the homestead of the given trade at h when
+// a city is built over it (see core.Moved).
+func movedNote(trade core.Trade, h core.Hex, m core.Moved) string {
+	name := strings.ToLower(trade.String())
+	switch {
+	case m.Lost != core.NoTrade && m.LostAt == h:
+		return "the " + name + " here is given up, paying back " + m.Refund.String()
+	case m.Lost != core.NoTrade:
+		return "the " + name + " moves onto the " + strings.ToLower(m.Lost.String()) + ", taken down and paying back " + m.Refund.String()
+	case m.Moved:
+		return "the " + name + " moves beside the town"
+	}
+	return "the " + name + " here goes"
 }
