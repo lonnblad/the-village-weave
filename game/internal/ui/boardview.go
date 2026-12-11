@@ -947,6 +947,8 @@ func movedNote(trade core.Trade, h core.Hex, m core.Moved) string {
 		return "the " + name + " here is given up, paying back " + m.Refund.String()
 	case m.Lost != core.NoTrade:
 		return "the " + name + " moves onto the " + strings.ToLower(m.Lost.String()) + ", taken down and paying back " + m.Refund.String()
+	case m.Shop != core.NoTrade:
+		return "the " + name + " moves beside the town, and its " + strings.ToLower(m.Shop.String()) + " moves to make room"
 	case m.Moved:
 		return "the " + name + " moves beside the town"
 	}

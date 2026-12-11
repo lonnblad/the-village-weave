@@ -159,13 +159,19 @@ func (b *Board) BuildOver(h Hex, t TileType) Moved {
 // land it worked that a city is now beside, the nearest such (the older on
 // a tie), taking its farmstead or forestry with it. Should all that land
 // be workshops, and the croft was grown or some of its land would go
-// unworked, the workshop built last is taken down for it, and what it cost
-// is refunded. A farmstead or forestry with nowhere to go is given up, and
-// refunded.
+// unworked, the workshop built last makes room: it moves onto the nearest
+// of the croft's land that isn't a workshop, and the croft onto its tile.
+// With no such land left the workshop is taken down instead, and what it
+// cost is refunded. A farmstead or forestry with nowhere to go is given
+// up, and refunded.
 type Moved struct {
 	// To is where the croft went, if Moved.
 	To    Hex
 	Moved bool
+	// Shop is the workshop that moved to ShopTo to make room; NoTrade for
+	// none.
+	Shop   Trade
+	ShopTo Hex
 	// Lost is the workshop taken down, or the farmstead or forestry given
 	// up, at LostAt; NoTrade for none. Refund is what it cost.
 	Lost   Trade
@@ -197,7 +203,28 @@ func (b *Board) moveCroft(from Hex, trade Trade, grown bool, land []Hex) Moved {
 		m.To, m.Moved = spots[0], true
 	case len(shops) > 0 && (grown || unworked):
 		x := slices.MaxFunc(shops, func(x, y Hex) int { return cmp.Compare(b.built[x], b.built[y]) })
-		m = Moved{To: x, Moved: true, Lost: homes[x].Trade, LostAt: x, Refund: b.workshopCost(x)}
+		m = Moved{To: x, Moved: true}
+		var room []Hex
+		for _, y := range land {
+			if _, isHome := homes[y]; !isHome && !b.upgraded[y] {
+				room = append(room, y)
+			}
+		}
+		if len(room) > 0 {
+			y := slices.MinFunc(room, func(y, z Hex) int {
+				return cmp.Or(cmp.Compare(x.Distance(y), x.Distance(z)), cmp.Compare(b.since[y], b.since[z]))
+			})
+			m.Shop, m.ShopTo = homes[x].Trade, y
+			b.upgraded[y], b.built[y] = true, b.built[x]
+			if b.sawmills[x] {
+				b.sawmills[y] = true
+			}
+			if b.ironworks[x] {
+				b.ironworks[y] = true
+			}
+		} else {
+			m.Lost, m.LostAt, m.Refund = homes[x].Trade, x, b.workshopCost(x)
+		}
 		delete(b.upgraded, x)
 		delete(b.sawmills, x)
 		delete(b.ironworks, x)
