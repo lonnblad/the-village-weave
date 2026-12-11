@@ -16,6 +16,7 @@ import (
 type pauseMenu struct {
 	open     bool
 	over     bool // the game has been ended
+	reign    bool // the reign is over: its summary shows (see reignSummary)
 	selected int
 }
 
@@ -25,9 +26,24 @@ type pauseItem struct {
 }
 
 func (pm *pauseMenu) items() []pauseItem {
+	if pm.reign {
+		return []pauseItem{
+			{"Carry on", func(v *boardView) (sceneID, error) {
+				if err := v.game.CarryOn(); err != nil {
+					v.say(err.Error())
+				}
+				v.pause.open, v.pause.reign = false, false
+				v.changed()
+				v.say("The reign goes on, endless: its final score is kept")
+				return stay, nil
+			}},
+			{"New game", func(*boardView) (sceneID, error) { return sceneNewGame, nil }},
+			{"Main menu", func(*boardView) (sceneID, error) { return sceneMenu, nil }},
+		}
+	}
 	if pm.over {
 		return []pauseItem{
-			{"New game", func(*boardView) (sceneID, error) { return sceneBoard, nil }},
+			{"New game", func(*boardView) (sceneID, error) { return sceneNewGame, nil }},
 			{"Main menu", func(*boardView) (sceneID, error) { return sceneMenu, nil }},
 		}
 	}
@@ -57,6 +73,9 @@ func menuButton() image.Rectangle {
 
 const pausePanelW, pauseItemH, pauseGap = 320, 56, 16
 
+// reignPanelW is how wide the end of a reign's summary is.
+const reignPanelW = 520.0
+
 // itemRect returns item i of n, in design units.
 func (pm *pauseMenu) itemRect(i, n int) image.Rectangle {
 	x := int(disp.w-pausePanelW)/2 + 30
@@ -69,7 +88,7 @@ func (pm *pauseMenu) update(v *boardView) (sceneID, error) {
 	items := pm.items()
 	switch {
 	case inpututil.IsKeyJustPressed(ebiten.KeyEscape):
-		if !pm.over {
+		if !pm.over && !pm.reign {
 			pm.open = false
 			return stay, nil
 		}
@@ -99,7 +118,11 @@ func (pm *pauseMenu) draw(screen *ebiten.Image, v *boardView) {
 	first := pm.itemRect(0, len(items))
 	last := pm.itemRect(len(items)-1, len(items))
 	x, w := (disp.w-pausePanelW)/2, float64(pausePanelW)
-	y := float64(first.Min.Y) - 110
+	var lines []string
+	if pm.reign {
+		lines = v.reignLines
+	}
+	y := float64(first.Min.Y) - 110 - 30*float64(len(lines))
 	h := float64(last.Max.Y) + 30 - y
 	fillRect(screen, x+4, y+6, w, h, tileShade)
 	fillRect(screen, x, y, w, h, colorBackground)
@@ -110,8 +133,22 @@ func (pm *pauseMenu) draw(screen *ebiten.Image, v *boardView) {
 		title = "Game over"
 		sub = fmt.Sprintf("Final score %d after %s", v.game.Score(), plural(v.game.Round()-1, "round"))
 	}
+	if pm.reign {
+		title, sub = "The reign is over", ""
+		x, w = (disp.w-reignPanelW)/2, reignPanelW
+		fillRect(screen, x+4, y+6, w, h, tileShade)
+		fillRect(screen, x, y, w, h, colorBackground)
+		strokeRect(screen, x, y, w, h, 3, colorButtonEdge)
+	}
 	drawCentered(screen, title, v.fonts.button, disp.w/2, y+38, colorText)
 	drawCentered(screen, sub, v.fonts.small, disp.w/2, y+74, colorTextMuted)
+	for i, line := range lines {
+		clr := colorTextMuted
+		if i == 0 {
+			clr = colorText
+		}
+		drawCentered(screen, line, v.fonts.small, disp.w/2, y+80+30*float64(i), clr)
+	}
 
 	for i, it := range items {
 		fill := colorButton

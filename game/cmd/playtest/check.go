@@ -25,14 +25,16 @@ import (
 // Saving, loading and undoing replay the whole game, so they are checked
 // after a share of the moves only (deep).
 type checker struct {
-	deep float64 // the share of moves checked by saving, loading and undoing
+	deep float64       // the share of moves checked by saving, loading and undoing
+	slow time.Duration // how long a move may take before it counts as broken
 	rng  *rand.Rand
 	// slowest is the slowest move so far.
 	slowest time.Duration
 }
 
-// slowMove is how long a move may take before it counts as a bug.
-const slowMove = 2 * time.Second
+// slowMove is how long a move may take before it counts as a bug, when
+// playtest runs on its own.
+var slowMove = 2 * time.Second
 
 // broken is a broken rule found by the checker, as against a move the
 // game refused.
@@ -62,7 +64,7 @@ func (ck *checker) do(g *core.Game, a core.Action) (e core.Economy, err error) {
 	e, err = g.Do(a)
 	took := time.Since(start)
 	ck.slowest = max(ck.slowest, took)
-	if took > slowMove {
+	if took > ck.slow {
 		return e, brokenf("%s took %v", describe(a), took.Round(time.Millisecond))
 	}
 	if err != nil {

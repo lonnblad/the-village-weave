@@ -43,7 +43,8 @@ type menu struct {
 	lake     *lake
 	tiles    *tileRenderer
 	title    string
-	note     string // shown above the items, e.g. when there are none
+	note     string   // shown above the items, e.g. when there are none
+	lines    []string // rows of text above the items (see bestReignsMenu)
 	items    []menuItem
 	compact  bool    // a long list of narrower, wider buttons
 	back     sceneID // where Esc goes
@@ -68,8 +69,9 @@ func newMenu(f *fonts, start startFunc) *menu {
 		}})
 	}
 	m.items = append(m.items, []menuItem{
-		{label: "Play", action: func() (sceneID, error) { start(nil, false); return sceneBoard, nil }},
+		{label: "Play", action: func() (sceneID, error) { return sceneNewGame, nil }},
 		{label: "Load game", action: func() (sceneID, error) { return sceneLoad, nil }},
+		{label: "Best reigns", action: func() (sceneID, error) { return sceneBest, nil }},
 		{label: "Exit", action: func() (sceneID, error) { return stay, ebiten.Termination }},
 	}...)
 	return m
@@ -121,6 +123,18 @@ func (m *menu) buttonRect(i int) image.Rectangle {
 	return r
 }
 
+// menuBanner is the title banner's height, and menuTitleGap how far the
+// first button is below the title's middle.
+const menuBanner, menuTitleGap = 96.0, 120
+
+// titleY is where the main menu's title goes: the title and the buttons
+// are centred on the screen together, however many buttons there are.
+func (m *menu) titleY() float64 {
+	n := len(m.items)
+	block := menuBanner/2 + menuTitleGap + float64(n*(64+20)-20)
+	return (disp.h-block)/2 + menuBanner/2
+}
+
 // itemRect returns the i-th place in the column of buttons, in design
 // units.
 func (m *menu) itemRect(i int) image.Rectangle {
@@ -129,7 +143,7 @@ func (m *menu) itemRect(i int) image.Rectangle {
 		w, h, gap = 640, 48, 10
 	}
 	x := (int(disp.w) - w) / 2
-	top := int(disp.h/2) - 10 + i*(h+gap)
+	top := int(m.titleY()) + menuTitleGap + i*(h+gap)
 	if m.compact {
 		top = int(disp.h/2) - 210 + i*(h+gap)
 	}
@@ -179,8 +193,8 @@ func (m *menu) Draw(screen *ebiten.Image) {
 	}
 
 	// Title on a parchment banner.
-	const bw, bh = 560.0, 96.0
-	ty := disp.h/2 - 130
+	const bw, bh = 560.0, menuBanner
+	ty := m.titleY()
 	if m.compact {
 		ty = disp.h/2 - 300
 	}
@@ -193,6 +207,11 @@ func (m *menu) Draw(screen *ebiten.Image) {
 		drawCentered(screen, m.note, m.fonts.small, disp.w/2, y-24, colorText)
 	}
 
+	for i, line := range m.lines {
+		x, y, w, h := rectF(m.itemRect(i))
+		strokeRect(screen, x, y, w, h, 1, colorButtonEdge)
+		drawCentered(screen, line, m.fonts.small, x+w/2, y+h/2, colorText)
+	}
 	for i, it := range m.items {
 		fill := colorButton
 		if i == m.selected {

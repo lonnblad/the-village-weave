@@ -60,6 +60,7 @@ type boardView struct {
 	lake        *lake
 	hand        *handView
 	pause       pauseMenu
+	reignLines  []string // the summary of the reign, once it is over
 	// replay plays a saved game back, while it lasts (see replay.go).
 	replay *replay
 
@@ -298,6 +299,14 @@ func (v *boardView) autosave() {
 }
 
 func (v *boardView) update() (sceneID, error) {
+	if v.game.ReignOver() && !v.pause.reign && v.replay == nil {
+		// The reign has just ended (or a game loaded at its end).
+		v.reignLines = reignSummary(v.game)
+		if err := recordReign(v.game, saveDir()); err != nil {
+			v.say("Keeping the reign's result failed: " + err.Error())
+		}
+		v.pause.open, v.pause.reign, v.pause.selected = true, true, 0
+	}
 	if v.pause.open {
 		return v.pause.update(v)
 	}
@@ -729,7 +738,7 @@ func (v *boardView) drawRoundPanel(screen *ebiten.Image) {
 	v.roundBottom = y + h
 	fillRect(screen, x, y, w, h, colorButton)
 	strokeRect(screen, x, y, w, h, 2, colorButtonEdge)
-	drawCentered(screen, fmt.Sprintf("Round %d", v.game.Round()), v.fonts.button, x+w/2, y+24, colorText)
+	drawCentered(screen, roundTitle(v.game), v.fonts.button, x+w/2, y+24, colorText)
 	drawCentered(screen, score, v.fonts.small, x+w/2, y+54,
 		tint(v.econ.Points, econ.Points, colorText))
 	for i, r := range rows {
@@ -953,4 +962,16 @@ func movedNote(trade core.Trade, h core.Hex, m core.Moved) string {
 		return "the " + name + " moves beside the town"
 	}
 	return "the " + name + " here goes"
+}
+
+// roundTitle heads the round panel: the round, and in a reign how many
+// there are.
+func roundTitle(g *core.Game) string {
+	switch {
+	case g.ReignOver():
+		return "The reign is over"
+	case g.Reign() > 0 && !g.CarriedOn():
+		return fmt.Sprintf("Round %d of %d", g.Round(), g.Reign())
+	}
+	return fmt.Sprintf("Round %d", g.Round())
 }

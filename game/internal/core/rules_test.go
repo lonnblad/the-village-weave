@@ -455,6 +455,53 @@ func (w *world) questSteps(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
+	sc.Step(`^a reign of (\d+) rounds$`, func(n int) { w.playing().reign = n })
+	sc.Step(`^an endless game$`, func() { w.playing().reign = 0 })
+	sc.Step(`^(\d+) rounds? (?:is|are) left$`, func(n int) error {
+		if got := w.playing().RoundsLeft(); got != n {
+			return fmt.Errorf("%d rounds are left", got)
+		}
+		return nil
+	})
+	sc.Step(`^the reign is over, with a final score of (\d+)$`, func(n int) error {
+		g := w.playing()
+		if !g.ReignOver() {
+			return fmt.Errorf("the reign isn't over in round %d", g.Round())
+		}
+		if got, _ := g.FinalScore(); got != n {
+			return fmt.Errorf("the final score is %d", got)
+		}
+		return nil
+	})
+	sc.Step(`^the reign is not over$`, func() error {
+		if w.playing().ReignOver() {
+			return fmt.Errorf("the reign is over")
+		}
+		return nil
+	})
+	sc.Step(`^the reign's final score is still (\d+)$`, func(n int) error {
+		if got, ok := w.playing().FinalScore(); !ok || got != n {
+			return fmt.Errorf("the final score is %d (%v)", got, ok)
+		}
+		return nil
+	})
+	sc.Step(`^no card can be played$`, func() error {
+		g := w.playing()
+		for _, h := range []Hex{{Q: 2}, {R: 1}} {
+			if err := g.CanPlay(h, Grain); err != ErrReignOver {
+				return fmt.Errorf("a field card at %v: %v", h, err)
+			}
+		}
+		return nil
+	})
+	sc.Step(`^cards can be played again$`, func() error { return w.playing().CanPlay(Hex{R: 1}, Grain) })
+	sc.Step(`^the round can't be ended$`, func() error {
+		if _, err := w.playing().Do(Action{End: true}); err != ErrReignOver {
+			return fmt.Errorf("ending the round: %v", err)
+		}
+		return nil
+	})
+	sc.Step(`^the game carries on$`, func() error { return w.playing().CarryOn() })
 	sc.Step(`^the order is delivered$`, func() error { return w.playing().Deliver() })
 	sc.Step(`^the order can't be delivered yet$`, func() error {
 		if err := w.playing().CanDeliver(); err != ErrCantDeliver {
@@ -473,6 +520,12 @@ func (w *world) questSteps(sc *godog.ScenarioContext) {
 			return fmt.Errorf("there is an order, for %v", o.Want)
 		}
 		return nil
+	})
+	sc.Step(`^(\d+) rounds? (?:is|are) played$`, func(n int) {
+		g := w.playing()
+		for range n {
+			g.EndRound()
+		}
 	})
 	sc.Step(`^(\d+) rounds? pass(?:es)?$`, func(n int) {
 		g := w.playing()

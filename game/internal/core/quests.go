@@ -131,6 +131,8 @@ func (g *Game) QuestsFinished() []Quest { return slices.Clone(g.qs.finished) }
 // CanDeliver reports why the open order can't be delivered, or nil.
 func (g *Game) CanDeliver() error {
 	switch {
+	case g.ReignOver():
+		return ErrReignOver
 	case g.qs.order == nil:
 		return ErrNoOrder
 	case !g.store.Covers(g.qs.order.Want):

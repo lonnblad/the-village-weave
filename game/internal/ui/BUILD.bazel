@@ -20,6 +20,7 @@ go_library(
         "perf.go",
         "props.go",
         "quests.go",
+        "reign.go",
         "replay.go",
         "saves.go",
         "screenshot.go",

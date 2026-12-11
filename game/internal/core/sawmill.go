@@ -21,6 +21,8 @@ var ErrNoSawmill = errors.New("there are no sawmills in this game")
 func (g *Game) CanBuildSawmill(h Hex) error {
 	at, ok := g.board.At(h)
 	switch {
+	case g.ReignOver():
+		return ErrReignOver
 	case g.rules < rulesSawmill:
 		return ErrNoSawmill
 	case !ok || at != Forest:
