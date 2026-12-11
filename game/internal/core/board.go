@@ -45,6 +45,13 @@ type Board struct {
 	// ironworks are the kilns upgraded to ironworks, grown the crofts grown
 	// into farmsteads and forestries.
 	ironworks, grown map[Hex]bool
+	// built[h] is when the tile at h was last upgraded (counted by
+	// builds), so the workshop built last is known (see BuildOver).
+	built  map[Hex]int
+	builds int
+	// noMovingCrofts is set for games from before a croft built over by a
+	// city moved onto its land beside it.
+	noMovingCrofts bool
 	// canals are the tiles with a canal through them, laid where land
 	// would have shut a harbour off from the sea (see harbour.go).
 	canals map[Hex]CanalWay
@@ -88,6 +95,7 @@ func NewBoard() *Board {
 		sawmills:  make(map[Hex]bool),
 		ironworks: make(map[Hex]bool),
 		grown:     make(map[Hex]bool),
+		built:     make(map[Hex]int),
 		canals:    make(map[Hex]CanalWay),
 		roads:     make(map[Hex]Way),
 		linked:    make(map[Hex]bool),
@@ -118,16 +126,131 @@ func (b *Board) Place(h Hex, t TileType) {
 
 // BuildOver replaces the tile at h with one of type t, as when a town
 // grows over a field: it loses any upgrade, keeps its age, and the roads
-// already laid stay (one through it now runs into the town).
-func (b *Board) BuildOver(h Hex, t TileType) {
+// already laid stay (one through it now runs into the town). A croft there
+// moves onto its land beside the town (see Moved).
+func (b *Board) BuildOver(h Hex, t TileType) Moved {
 	if _, ok := b.tiles[h]; !ok {
-		return
+		return Moved{}
+	}
+	home, isHome := b.Homesteads()[h]
+	moves := !b.noMovingCrofts && isHome && (home.Trade == Croft || home.Trade == Farmstead || home.Trade == Forestry)
+	grown := b.grown[h]
+	var land []Hex
+	if moves {
+		for x, by := range b.work {
+			if by == h {
+				land = append(land, x)
+			}
+		}
 	}
 	delete(b.upgraded, h)
 	delete(b.sawmills, h)
 	delete(b.ironworks, h)
 	delete(b.grown, h)
+	delete(b.built, h)
 	b.Place(h, t)
+	if !moves {
+		return Moved{}
+	}
+	return b.moveCroft(h, home.Trade, grown, land)
+}
+
+// Moved is what became of a croft a city was built over. It moves onto
+// land it worked that a city is now beside, the nearest such (the older on
+// a tie), taking its farmstead or forestry with it. Should all that land
+// be workshops, and the croft was grown or some of its land would go
+// unworked, the workshop built last makes room: it moves onto the nearest
+// of the croft's land that isn't a workshop, and the croft onto its tile.
+// With no such land left the workshop is taken down instead, and what it
+// cost is refunded. A farmstead or forestry with nowhere to go is given
+// up, and refunded.
+type Moved struct {
+	// To is where the croft went, if Moved.
+	To    Hex
+	Moved bool
+	// Shop is the workshop that moved to ShopTo to make room; NoTrade for
+	// none.
+	Shop   Trade
+	ShopTo Hex
+	// Lost is the workshop taken down, or the farmstead or forestry given
+	// up, at LostAt; NoTrade for none. Refund is what it cost.
+	Lost   Trade
+	LostAt Hex
+	Refund Goods
+}
+
+func (b *Board) moveCroft(from Hex, trade Trade, grown bool, land []Hex) Moved {
+	homes, worked := b.Homesteads(), b.WorkedBy()
+	var spots, shops []Hex
+	unworked := false
+	for _, x := range land {
+		switch home, ok := homes[x]; {
+		case ok && home.Trade == Croft:
+			spots = append(spots, x)
+		case ok:
+			shops = append(shops, x)
+		}
+		if _, ok := worked[x]; !ok {
+			unworked = true
+		}
+	}
+	slices.SortFunc(spots, func(x, y Hex) int {
+		return cmp.Or(cmp.Compare(from.Distance(x), from.Distance(y)), cmp.Compare(b.since[x], b.since[y]))
+	})
+	var m Moved
+	switch {
+	case len(spots) > 0:
+		m.To, m.Moved = spots[0], true
+	case len(shops) > 0 && (grown || unworked):
+		x := slices.MaxFunc(shops, func(x, y Hex) int { return cmp.Compare(b.built[x], b.built[y]) })
+		m = Moved{To: x, Moved: true}
+		var room []Hex
+		for _, y := range land {
+			if _, isHome := homes[y]; !isHome && !b.upgraded[y] {
+				room = append(room, y)
+			}
+		}
+		if len(room) > 0 {
+			y := slices.MinFunc(room, func(y, z Hex) int {
+				return cmp.Or(cmp.Compare(x.Distance(y), x.Distance(z)), cmp.Compare(b.since[y], b.since[z]))
+			})
+			m.Shop, m.ShopTo = homes[x].Trade, y
+			b.upgraded[y], b.built[y] = true, b.built[x]
+			if b.sawmills[x] {
+				b.sawmills[y] = true
+			}
+			if b.ironworks[x] {
+				b.ironworks[y] = true
+			}
+		} else {
+			m.Lost, m.LostAt, m.Refund = homes[x].Trade, x, b.workshopCost(x)
+		}
+		delete(b.upgraded, x)
+		delete(b.sawmills, x)
+		delete(b.ironworks, x)
+		delete(b.built, x)
+	case grown:
+		return Moved{Lost: trade, LostAt: from, Refund: GrowCost}
+	default:
+		return Moved{}
+	}
+	if grown {
+		b.grown[m.To] = true
+	}
+	b.cache = nil
+	b.settleWork()
+	return m
+}
+
+// workshopCost is what the workshop at h cost to build.
+func (b *Board) workshopCost(h Hex) Goods {
+	switch {
+	case b.sawmills[h]:
+		return SawmillCost
+	case b.ironworks[h]:
+		return UpgradeCost(Forest).Add(IronworksCost)
+	}
+	return UpgradeCost(b.tiles[h])
 }
 
 // At returns the tile at h and whether there is one.
@@ -168,6 +291,8 @@ func (b *Board) IsTown(h Hex) bool { return b.upgraded[h] && b.CanBeCentre(h) }
 func (b *Board) Upgrade(h Hex) {
 	if _, ok := b.tiles[h]; ok {
 		b.upgraded[h] = true
+		b.built[h] = b.builds
+		b.builds++
 		b.cache = nil
 		b.settleWork()
 	}
@@ -228,23 +353,26 @@ func compareHex(a, b Hex) int {
 // (such as previewing a placement) without changing the real one.
 func (b *Board) Clone() *Board {
 	return &Board{
-		tiles:        maps.Clone(b.tiles),
-		order:        maps.Clone(b.order),
-		since:        maps.Clone(b.since),
-		clock:        b.clock,
-		work:         maps.Clone(b.work),
-		upgraded:     maps.Clone(b.upgraded),
-		canals:       maps.Clone(b.canals),
-		homeUpgrades: b.homeUpgrades,
-		oldPoints:    b.oldPoints,
-		noPlanks:     b.noPlanks,
-		sawmills:     maps.Clone(b.sawmills),
-		noIron:       b.noIron,
-		noWalls:      b.noWalls,
-		noMineLand:   b.noMineLand,
-		ironworks:    maps.Clone(b.ironworks),
-		grown:        maps.Clone(b.grown),
-		roads:        maps.Clone(b.roads),
-		linked:       maps.Clone(b.linked),
+		tiles:          maps.Clone(b.tiles),
+		order:          maps.Clone(b.order),
+		since:          maps.Clone(b.since),
+		clock:          b.clock,
+		work:           maps.Clone(b.work),
+		upgraded:       maps.Clone(b.upgraded),
+		canals:         maps.Clone(b.canals),
+		homeUpgrades:   b.homeUpgrades,
+		oldPoints:      b.oldPoints,
+		noPlanks:       b.noPlanks,
+		sawmills:       maps.Clone(b.sawmills),
+		noIron:         b.noIron,
+		noWalls:        b.noWalls,
+		noMineLand:     b.noMineLand,
+		ironworks:      maps.Clone(b.ironworks),
+		grown:          maps.Clone(b.grown),
+		built:          maps.Clone(b.built),
+		builds:         b.builds,
+		noMovingCrofts: b.noMovingCrofts,
+		roads:          maps.Clone(b.roads),
+		linked:         maps.Clone(b.linked),
 	}
 }

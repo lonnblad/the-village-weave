@@ -127,6 +127,8 @@ func (g *Game) hasResource(r Resource) bool {
 func (b *Board) BuildIronworks(h Hex) {
 	if t, ok := b.tiles[h]; ok && t == Forest && b.upgraded[h] {
 		b.ironworks[h] = true
+		b.built[h] = b.builds
+		b.builds++
 		b.cache = nil
 	}
 }

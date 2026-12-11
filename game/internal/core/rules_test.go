@@ -66,6 +66,7 @@ func (w *world) steps(sc *godog.ScenarioContext) {
 	sc.Step(`^the old rules, before iron$`, old(rulesSawmill))
 	sc.Step(`^the old rules, before walls$`, old(rulesIron))
 	sc.Step(`^the old rules, before mines worked more land$`, old(rulesWalls))
+	sc.Step(`^the old rules, before crofts moved$`, old(rulesMineLand))
 	sc.Step(`^the settlement at (\w+) has (a palisade|a stone wall|no wall)$`, func(at, want string) error {
 		h, err := w.hex(at)
 		if err != nil {
@@ -685,7 +686,7 @@ func (w *world) ironSteps(sc *godog.ScenarioContext) {
 			return err
 		}
 		g := w.playing()
-		g.play(g.board, h, cardsNamed[card])
+		g.store = g.store.Add(g.play(g.board, h, cardsNamed[card]))
 		g.checkBoard()
 		return nil
 	})

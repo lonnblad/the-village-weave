@@ -191,7 +191,10 @@ const (
 	// rulesMineLand: a mine digs stone too, and works a second mountain
 	// (see iron.go).
 	rulesMineLand = 9
-	currentRules  = rulesMineLand
+	// rulesMovingCrofts: a croft built over by a city moves onto its land
+	// beside it (see Board.BuildOver).
+	rulesMovingCrofts = 10
+	currentRules      = rulesMovingCrofts
 )
 
 // Action is one move in a game: a card played, or the end of a round.
@@ -246,6 +249,7 @@ func (b *Board) setRules(rules int) {
 	b.noIron = rules < rulesIron
 	b.noWalls = rules < rulesWalls
 	b.noMineLand = rules < rulesMineLand
+	b.noMovingCrofts = rules < rulesMovingCrofts
 }
 
 // CanUndo reports whether there is a move to undo: a card played this
@@ -466,8 +470,7 @@ func (g *Game) Place(h Hex, t TileType) error {
 	if err := g.CanPlay(h, t); err != nil {
 		return err
 	}
-	g.store = g.store.Sub(g.PlayCost(h, t))
-	g.play(g.board, h, t)
+	g.store = g.store.Sub(g.PlayCost(h, t)).Add(g.play(g.board, h, t))
 	g.hand = slices.Delete(g.hand, i, i+1)
 	g.log = append(g.log, Action{At: h, Tile: t})
 	g.checkBoard()
@@ -475,14 +478,15 @@ func (g *Game) Place(h Hex, t TileType) error {
 }
 
 // play puts a card of type t at h on b: a new tile, a city over land, or
-// an upgrade.
-func (g *Game) play(b *Board, h Hex, t TileType) {
+// an upgrade. It returns what goes back to the store: what a workshop
+// taken down for a croft built over cost (see Board.BuildOver).
+func (g *Game) play(b *Board, h Hex, t TileType) Goods {
 	at, ok := b.At(h)
 	switch {
 	case !ok:
 		b.Place(h, t)
 	case t == City && at != City:
-		b.BuildOver(h, City)
+		return b.BuildOver(h, City).Refund
 	default:
 		switch g.upgradeKind(h, t) {
 		case upIronworks:
@@ -493,6 +497,13 @@ func (g *Game) play(b *Board, h Hex, t TileType) {
 			b.Upgrade(h) // and a mine
 		}
 	}
+	return Goods{}
+}
+
+// BuildOverMoves returns what would become of the croft at h, were a city
+// built over it.
+func (g *Game) BuildOverMoves(h Hex) Moved {
+	return g.board.Clone().BuildOver(h, City)
 }
 
 // PreviewBoard returns the board as it would be with a card of type t
@@ -517,7 +528,7 @@ func (g *Game) Economy() Economy {
 func (g *Game) Preview(h Hex, t TileType) (Economy, Goods) {
 	b := g.board.Clone()
 	store := g.store.Sub(g.PlayCost(h, t))
-	g.play(b, h, t)
+	store = store.Add(g.play(b, h, t))
 	e := b.Economy()
 	e.FeedFrom(store)
 	b.runWorks(&e, store)
