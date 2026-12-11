@@ -67,7 +67,11 @@ type savedGame struct {
 }
 
 func (s savedGame) label() string {
-	return fmt.Sprintf("%s  ·  round %d  ·  score %d", s.name, s.sum.Round, s.sum.Score)
+	round := fmt.Sprintf("round %d", s.sum.Round)
+	if s.sum.Reign > 0 && s.sum.Round <= s.sum.Reign {
+		round += fmt.Sprintf(" of %d", s.sum.Reign)
+	}
+	return fmt.Sprintf("%s  ·  %s  ·  score %d", s.name, round, s.sum.Score)
 }
 
 // load reads the game, replaying its moves.

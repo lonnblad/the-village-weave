@@ -46,6 +46,10 @@ Setting up:
 - `Given the old rules, before iron` (before the board)
 - `Given the old rules, before walls` (before the board)
 - `Given the old rules, before mines worked more land` (before the board)
+- `Given a reign of 3 rounds`, `Given an endless game`, `When the game carries on`
+- `Then 1 round is left`, `Then the reign is over, with a final score of 3`, `Then the reign is not over`,
+  `Then the reign's final score is still 3`, `Then no card can be played`, `Then cards can be played again`,
+  `Then the round can't be ended`
 
 Changing the board:
 
@@ -79,7 +83,7 @@ store; goods are written like `6 charcoal` or `3 stone and 2 flour`):
 - `Given a quest to grow a into a stand of 4, paying 2 stone and 10 points, due in 5 rounds`
 - `Given a quest to grow the settlement at c, paying 3 stone and 20 points, due in 6 rounds`
 - `Given the store has 8 charcoal`
-- `When the order is delivered`, `When 3 rounds pass`
+- `When the order is delivered`, `When 3 rounds pass` (the round moves on), `When 3 rounds are played` (each ended, scoring)
 - `Then the store holds 2 charcoal and 3 stone`, `Then the score is 20`
 - `Then the order can't be delivered yet`, `Then the order is still open`, `Then there is no order`
 - `Then the quest at a is done`, `Then the quest at a is still open`, `Then there is no quest at a`

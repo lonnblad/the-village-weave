@@ -24,10 +24,13 @@ var saveVersions = map[int]int{2: rulesHomeUpgrades, 3: rulesWorkedUpgrades, 4: 
 // so loading replays it exactly, plus the round and score to show without
 // replaying.
 type savedGame struct {
-	Version int           `json:"version"`
-	Seed    string        `json:"seed"` // a string: JSON numbers lose 64-bit precision
-	Round   int           `json:"round"`
-	Score   int           `json:"score"`
+	Version int    `json:"version"`
+	Seed    string `json:"seed"` // a string: JSON numbers lose 64-bit precision
+	Round   int    `json:"round"`
+	Score   int    `json:"score"`
+	// Reign is how many rounds the game's reign lasts; saves without one
+	// (as all from before reigns) are endless games.
+	Reign   int           `json:"reign,omitempty"`
 	Actions []savedAction `json:"actions"`
 }
 
@@ -38,6 +41,7 @@ type savedAction struct {
 	Play    string   `json:"play,omitempty"`
 	Deliver bool     `json:"deliver,omitempty"`
 	Sawmill bool     `json:"sawmill,omitempty"`
+	CarryOn bool     `json:"carry_on,omitempty"`
 	Q       int      `json:"q,omitempty"`
 	R       int      `json:"r,omitempty"`
 	End     bool     `json:"end,omitempty"`
@@ -55,6 +59,7 @@ func (g *Game) Save() ([]byte, error) {
 		Seed:    strconv.FormatUint(g.seed, 10),
 		Round:   g.round,
 		Score:   g.score,
+		Reign:   g.reign,
 		Actions: make([]savedAction, 0, len(g.log)),
 	}
 	for v, rules := range saveVersions {
@@ -63,7 +68,9 @@ func (g *Game) Save() ([]byte, error) {
 		}
 	}
 	for _, a := range g.log {
-		if a.Deliver {
+		if a.CarryOn {
+			s.Actions = append(s.Actions, savedAction{CarryOn: true})
+		} else if a.Deliver {
 			s.Actions = append(s.Actions, savedAction{Deliver: true})
 		} else if a.End {
 			sa := savedAction{End: true}
@@ -82,6 +89,7 @@ func (g *Game) Save() ([]byte, error) {
 // it.
 type SaveSummary struct {
 	Round, Score, Actions int
+	Reign                 int // the reign's length in rounds, or 0 for an endless game
 }
 
 // ReadSummary reads a save's round and score.
@@ -90,7 +98,7 @@ func ReadSummary(data []byte) (SaveSummary, error) {
 	if err != nil {
 		return SaveSummary{}, err
 	}
-	return SaveSummary{s.Round, s.Score, len(s.Actions)}, nil
+	return SaveSummary{s.Round, s.Score, len(s.Actions), s.Reign}, nil
 }
 
 func readSave(data []byte) (savedGame, error) {
@@ -114,12 +122,12 @@ func Load(data []byte) (*Game, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%w: seed %q", ErrBadSave, s.Seed)
 	}
-	g := NewSeeded(seed)
+	g := NewReign(seed, s.Reign)
 	g.setRules(saveVersions[s.Version])
 	for i, sa := range s.Actions {
-		a := Action{End: sa.End, Deliver: sa.Deliver, Sawmill: sa.Sawmill, At: Hex{sa.Q, sa.R}}
+		a := Action{End: sa.End, Deliver: sa.Deliver, Sawmill: sa.Sawmill, CarryOn: sa.CarryOn, At: Hex{sa.Q, sa.R}}
 		switch {
-		case sa.Deliver:
+		case sa.Deliver, sa.CarryOn:
 		case sa.End:
 			for _, name := range sa.Discard {
 				t, err := tileNamed(name)
